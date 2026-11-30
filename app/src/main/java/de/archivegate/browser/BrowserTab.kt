@@ -1,0 +1,44 @@
+package de.archivegate.browser
+
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import org.mozilla.geckoview.GeckoSession
+
+/** Letzter Ladefehler eines Tabs – Grundlage für den Stufen-Fallback in Modul 3. */
+data class LoadError(val uri: String, val category: Int, val code: Int)
+
+data class TabState(
+    val url: String = "",
+    val title: String = "",
+    val progress: Int = 0,
+    val isLoading: Boolean = false,
+    val canGoBack: Boolean = false,
+    val canGoForward: Boolean = false,
+    /** null = unbekannt/keine Seite, true = TLS gültig, false = unverschlüsselt/fehlerhaft. */
+    val isSecure: Boolean? = null,
+    val lastError: LoadError? = null,
+)
+
+class BrowserTab(
+    val id: Long,
+    session: GeckoSession,
+    val isPrivate: Boolean,
+) {
+    private val _session = MutableStateFlow(session)
+    /** Kann nach einem Content-Crash ersetzt werden – die UI bindet dann neu. */
+    val session: StateFlow<GeckoSession> = _session.asStateFlow()
+
+    private val _state = MutableStateFlow(TabState())
+    val state: StateFlow<TabState> = _state.asStateFlow()
+
+    internal fun replaceSession(newSession: GeckoSession) {
+        _session.value = newSession
+    }
+
+    internal fun update(transform: (TabState) -> TabState) = _state.update(transform)
+
+    val displayTitle: String
+        get() = state.value.title.ifBlank { state.value.url.ifBlank { "Neuer Tab" } }
+}

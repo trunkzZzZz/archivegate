@@ -3,6 +3,8 @@ package de.archivegate.ui.domains
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import de.archivegate.browser.TabManager
+import de.archivegate.core.domain.HostNormalizer
 import de.archivegate.core.model.DomainStatus
 import de.archivegate.core.model.Trust
 import de.archivegate.data.DomainRepository
@@ -30,6 +32,7 @@ data class DomainsUiState(
 @HiltViewModel
 class DomainsViewModel @Inject constructor(
     private val repository: DomainRepository,
+    private val tabs: TabManager,
     settings: SettingsRepository,
 ) : ViewModel() {
 
@@ -71,6 +74,8 @@ class DomainsViewModel @Inject constructor(
     fun select(host: String) {
         viewModelScope.launch { repository.selectPreferred(host) }
     }
+
+    fun open(host: String) = tabs.launchOpen(HostNormalizer.canonicalUrl(host))
 
     fun outcomeShown() {
         outcome.value = null

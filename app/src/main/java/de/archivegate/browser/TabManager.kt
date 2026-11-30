@@ -1,0 +1,259 @@
+package de.archivegate.browser
+
+import android.util.Log
+import androidx.annotation.MainThread
+import de.archivegate.core.browser.AddressInput
+import de.archivegate.data.db.HistoryDao
+import de.archivegate.data.db.HistoryEntity
+import de.archivegate.data.settings.SettingsRepository
+import de.archivegate.di.ApplicationScope
+import de.archivegate.downloads.DownloadController
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
+import org.mozilla.geckoview.AllowOrDeny
+import org.mozilla.geckoview.GeckoResult
+import org.mozilla.geckoview.GeckoSession
+import org.mozilla.geckoview.GeckoSessionSettings
+import org.mozilla.geckoview.StorageController
+import org.mozilla.geckoview.WebRequestError
+import org.mozilla.geckoview.WebResponse
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * Verwaltet Tabs und ihre GeckoSessions. Singleton, damit Tabs eine Activity-Neuerstellung
+ * (Rotation, Dark-Mode-Wechsel) überleben. Alle Methoden laufen auf dem Main-Thread.
+ */
+@Singleton
+class TabManager @Inject constructor(
+    private val runtimeProvider: GeckoRuntimeProvider,
+    private val gate: GateExtension,
+    private val prompts: PromptController,
+    private val downloads: DownloadController,
+    private val settings: SettingsRepository,
+    private val historyDao: HistoryDao,
+    @ApplicationScope private val scope: CoroutineScope,
+) {
+    private val _tabs = MutableStateFlow<List<BrowserTab>>(emptyList())
+    val tabs: StateFlow<List<BrowserTab>> = _tabs.asStateFlow()
+
+    private val _activeId = MutableStateFlow<Long?>(null)
+    val activeTab: StateFlow<BrowserTab?> = combine(_tabs, _activeId) { tabs, id -> tabs.firstOrNull { it.id == id } }
+        .stateIn(scope, SharingStarted.Eagerly, null)
+
+    /** Gecachter Wert für synchrone Aufrufer (z. B. Activity.onDestroy). */
+    val privateMode: StateFlow<Boolean> = settings.settings.map { it.privateMode }
+        .stateIn(scope, SharingStarted.Eagerly, true)
+
+    private val prepareLock = Mutex()
+    private var prepared = false
+    private var nextId = 1L
+
+    /**
+     * Startet Runtime und Gate-Erweiterung und wartet, bis die Erweiterung eine Route
+     * bestätigt hat. Vorher blockiert sie alle Anfragen (fail-closed) – ohne dieses Warten
+     * würde die erste Seite mit einem Fehler enden.
+     */
+    suspend fun prepare() = prepareLock.withLock {
+        if (prepared) return@withLock
+        val runtime = runtimeProvider.get()
+        if (settings.settings.first().privateMode) {
+            // Reste aus einer abgebrochenen Sitzung (z. B. Prozess-Tod) entfernen.
+            runtime.storageController.clearData(StorageController.ClearFlags.ALL)
+        }
+        gate.install()
+        gate.setRoute(BrowserRoute.Direct) // Modul 3: Route kommt aus der Netzwerkstufe.
+        val confirmed = withTimeoutOrNull(ROUTE_TIMEOUT_MS) { gate.appliedRoute.first { it != null } }
+        if (confirmed == null) Log.w(TAG, "Gate-Erweiterung hat die Route nicht bestätigt – Anfragen bleiben blockiert")
+        prepared = true
+    }
+
+    /** Wie [open], aber unabhängig vom Lebenszyklus des Aufrufers (z. B. ViewModel eines anderen Screens). */
+    fun launchOpen(url: String, newTab: Boolean = false) {
+        scope.launch(Dispatchers.Main.immediate) { open(url, newTab) }
+    }
+
+    /** Lädt eine Eingabe/URL im aktiven Tab (oder einem neuen). */
+    suspend fun open(url: String, newTab: Boolean = false) {
+        prepare()
+        val tab = if (newTab || activeTab.value == null) newTab() else activeTab.value!!
+        tab.session.value.loadUri(url)
+    }
+
+    @MainThread
+    suspend fun newTab(select: Boolean = true): BrowserTab {
+        prepare()
+        val private = settings.settings.first().privateMode
+        val id = nextId++
+        val session = createSession(id, private).also { it.open(runtimeProvider.get()) }
+        return addTab(BrowserTab(id, session, private), select)
+    }
+
+    @MainThread
+    fun select(id: Long) {
+        if (_tabs.value.any { it.id == id }) {
+            _activeId.value = id
+            _tabs.value.forEach { it.session.value.setActive(it.id == id) }
+        }
+    }
+
+    @MainThread
+    fun close(id: Long) {
+        val tab = _tabs.value.firstOrNull { it.id == id } ?: return
+        prompts.dismissFor(id)
+        tab.session.value.close()
+        val remaining = _tabs.value - tab
+        _tabs.value = remaining
+        if (_activeId.value == id) _activeId.value = remaining.lastOrNull()?.id
+    }
+
+    /** Alle Tabs schließen und – im privaten Modus – Websitedaten löschen. */
+    @MainThread
+    fun closeAll(clearData: Boolean) {
+        _tabs.value.forEach { prompts.dismissFor(it.id); it.session.value.close() }
+        _tabs.value = emptyList()
+        _activeId.value = null
+        if (clearData && prepared) {
+            runtimeProvider.get().storageController.clearData(StorageController.ClearFlags.ALL)
+        }
+    }
+
+    private fun addTab(tab: BrowserTab, select: Boolean): BrowserTab {
+        _tabs.value = _tabs.value + tab
+        if (select || _activeId.value == null) select(tab.id)
+        return tab
+    }
+
+    private fun createSession(tabId: Long, private: Boolean): GeckoSession {
+        val session = GeckoSession(
+            GeckoSessionSettings.Builder()
+                .usePrivateMode(private)
+                .useTrackingProtection(true)
+                .suspendMediaWhenInactive(true)
+                .build(),
+        )
+        session.navigationDelegate = navigationDelegate(tabId)
+        session.progressDelegate = progressDelegate(tabId)
+        session.contentDelegate = contentDelegate(tabId)
+        session.promptDelegate = prompts.delegateFor(tabId)
+        return session
+    }
+
+    private fun tab(id: Long): BrowserTab? = _tabs.value.firstOrNull { it.id == id }
+
+    private fun navigationDelegate(tabId: Long) = object : GeckoSession.NavigationDelegate {
+        override fun onLocationChange(
+            session: GeckoSession,
+            url: String?,
+            perms: MutableList<GeckoSession.PermissionDelegate.ContentPermission>,
+            hasUserGesture: Boolean,
+        ) {
+            val t = tab(tabId) ?: return
+            val location = url.orEmpty()
+            t.update { it.copy(url = if (location.startsWith(ERROR_PAGE_PREFIX)) it.url else location) }
+            if (!t.isPrivate && (location.startsWith("https://") || location.startsWith("http://"))) {
+                scope.launch { historyDao.insert(HistoryEntity(url = location, title = "", visitedAt = System.currentTimeMillis())) }
+            }
+        }
+
+        override fun onCanGoBack(session: GeckoSession, canGoBack: Boolean) {
+            tab(tabId)?.update { it.copy(canGoBack = canGoBack) }
+        }
+
+        override fun onCanGoForward(session: GeckoSession, canGoForward: Boolean) {
+            tab(tabId)?.update { it.copy(canGoForward = canGoForward) }
+        }
+
+        override fun onLoadRequest(session: GeckoSession, request: GeckoSession.NavigationDelegate.LoadRequest): GeckoResult<AllowOrDeny> {
+            // intent:, market:, mailto:, file: … nie an andere Apps oder das Dateisystem durchreichen.
+            val allowed = AddressInput.isAllowedScheme(request.uri)
+            if (!allowed) Log.i(TAG, "Schema blockiert: ${request.uri.take(80)}")
+            return GeckoResult.fromValue(if (allowed) AllowOrDeny.ALLOW else AllowOrDeny.DENY)
+        }
+
+        override fun onNewSession(session: GeckoSession, uri: String): GeckoResult<GeckoSession> {
+            // Geckos Pop-up-Blocker lässt hier nur Fenster nach einer Nutzergeste durch.
+            // Die neue Session darf noch nicht geöffnet sein – Gecko übernimmt das.
+            val parent = tab(tabId)
+            val private = parent?.isPrivate ?: true
+            val id = nextId++
+            val newSession = createSession(id, private)
+            addTab(BrowserTab(id, newSession, private), select = true)
+            return GeckoResult.fromValue(newSession)
+        }
+
+        override fun onLoadError(session: GeckoSession, uri: String?, error: WebRequestError): GeckoResult<String> {
+            tab(tabId)?.update { it.copy(lastError = LoadError(uri.orEmpty(), error.category, error.code), isLoading = false) }
+            Log.i(TAG, "Ladefehler ${error.category}/${error.code}: $uri")
+            return GeckoResult.fromValue(ErrorPages.uriFor(uri, error))
+        }
+    }
+
+    private fun progressDelegate(tabId: Long) = object : GeckoSession.ProgressDelegate {
+        override fun onPageStart(session: GeckoSession, url: String) {
+            if (url.startsWith(ERROR_PAGE_PREFIX)) return
+            tab(tabId)?.update { it.copy(isLoading = true, progress = 0, lastError = null, isSecure = null) }
+        }
+
+        override fun onPageStop(session: GeckoSession, success: Boolean) {
+            tab(tabId)?.update { it.copy(isLoading = false, progress = 100) }
+        }
+
+        override fun onProgressChange(session: GeckoSession, progress: Int) {
+            tab(tabId)?.update { it.copy(progress = progress) }
+        }
+
+        override fun onSecurityChange(session: GeckoSession, info: GeckoSession.ProgressDelegate.SecurityInformation) {
+            if (info.origin?.startsWith("resource://") == true) return
+            tab(tabId)?.update { it.copy(isSecure = info.isSecure) }
+        }
+    }
+
+    private fun contentDelegate(tabId: Long) = object : GeckoSession.ContentDelegate {
+        override fun onTitleChange(session: GeckoSession, title: String?) {
+            val t = tab(tabId) ?: return
+            t.update { it.copy(title = title.orEmpty()) }
+            val url = t.state.value.url
+            if (!t.isPrivate && !title.isNullOrBlank() && url.startsWith("http")) {
+                scope.launch { historyDao.updateLatestTitle(url, title) }
+            }
+        }
+
+        override fun onExternalResponse(session: GeckoSession, response: WebResponse) {
+            downloads.onExternalResponse(response)
+        }
+
+        override fun onCloseRequest(session: GeckoSession) = close(tabId)
+
+        override fun onCrash(session: GeckoSession) = recover(tabId)
+
+        override fun onKill(session: GeckoSession) = recover(tabId)
+    }
+
+    /** Content-Prozess abgestürzt/beendet: neue Session, letzte URL neu laden. */
+    private fun recover(tabId: Long) {
+        val t = tab(tabId) ?: return
+        Log.w(TAG, "Content-Prozess für Tab $tabId verloren – stelle wieder her")
+        val fresh = createSession(tabId, t.isPrivate).also { it.open(runtimeProvider.get()) }
+        t.replaceSession(fresh)
+        t.state.value.url.takeIf { it.startsWith("http") }?.let(fresh::loadUri)
+    }
+
+    companion object {
+        private const val TAG = "Tabs"
+        private const val ROUTE_TIMEOUT_MS = 5_000L
+        private const val ERROR_PAGE_PREFIX = "resource://android/assets/error/"
+    }
+}

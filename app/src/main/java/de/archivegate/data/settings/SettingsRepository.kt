@@ -25,6 +25,10 @@ data class AppSettings(
     val preferredIsManual: Boolean = false,
     val onionSeed: String = "",
     val lastRefreshAt: Long? = null,
+    /** Private Tabs: keine Cookies/Verlauf auf Disk; Websitedaten werden beim Beenden gelöscht. */
+    val privateMode: Boolean = true,
+    /** Per SAF gewählter Download-Ordner (Tree-URI mit dauerhafter Berechtigung). */
+    val downloadTreeUri: String? = null,
 ) {
     companion object {
         const val DEFAULT_REFRESH_HOURS = 24
@@ -49,6 +53,8 @@ class SettingsRepository @Inject constructor(
                 preferredIsManual = p[Keys.PREFERRED_MANUAL] ?: false,
                 onionSeed = p[Keys.ONION_SEED].orEmpty(),
                 lastRefreshAt = p[Keys.LAST_REFRESH],
+                privateMode = p[Keys.PRIVATE_MODE] ?: true,
+                downloadTreeUri = p[Keys.DOWNLOAD_TREE],
             )
         }
 
@@ -68,6 +74,12 @@ class SettingsRepository @Inject constructor(
 
     suspend fun setLastRefresh(at: Long) = dataStore.edit { it[Keys.LAST_REFRESH] = at }
 
+    suspend fun setPrivateMode(enabled: Boolean) = dataStore.edit { it[Keys.PRIVATE_MODE] = enabled }
+
+    suspend fun setDownloadTreeUri(uri: String?) = dataStore.edit { p ->
+        if (uri == null) p.remove(Keys.DOWNLOAD_TREE) else p[Keys.DOWNLOAD_TREE] = uri
+    }
+
     private object Keys {
         val DOH_RESOLVER = stringPreferencesKey("doh_resolver")
         val CUSTOM_DOH_URL = stringPreferencesKey("custom_doh_url")
@@ -76,5 +88,7 @@ class SettingsRepository @Inject constructor(
         val PREFERRED_MANUAL = booleanPreferencesKey("preferred_manual")
         val ONION_SEED = stringPreferencesKey("onion_seed")
         val LAST_REFRESH = longPreferencesKey("last_refresh")
+        val PRIVATE_MODE = booleanPreferencesKey("private_mode")
+        val DOWNLOAD_TREE = stringPreferencesKey("download_tree_uri")
     }
 }

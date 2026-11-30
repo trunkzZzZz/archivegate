@@ -14,7 +14,10 @@ import dagger.hilt.components.SingletonComponent
 import de.archivegate.core.block.BlockSignatures
 import de.archivegate.core.source.SourceEndpoints
 import de.archivegate.data.db.ArchiveGateDatabase
+import de.archivegate.data.db.BookmarkDao
 import de.archivegate.data.db.DomainDao
+import de.archivegate.data.db.DownloadDao
+import de.archivegate.data.db.HistoryDao
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -41,6 +44,15 @@ object AppModule {
 
     @Provides
     fun provideDomainDao(db: ArchiveGateDatabase): DomainDao = db.domainDao()
+
+    @Provides
+    fun provideBookmarkDao(db: ArchiveGateDatabase): BookmarkDao = db.bookmarkDao()
+
+    @Provides
+    fun provideHistoryDao(db: ArchiveGateDatabase): HistoryDao = db.historyDao()
+
+    @Provides
+    fun provideDownloadDao(db: ArchiveGateDatabase): DownloadDao = db.downloadDao()
 
     @Provides
     fun provideSourceEndpoints(): SourceEndpoints = SourceEndpoints()

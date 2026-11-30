@@ -55,7 +55,7 @@ import de.archivegate.ui.theme.LocalStatusColors
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DomainsScreen(viewModel: DomainsViewModel = hiltViewModel()) {
+fun DomainsScreen(onOpenInBrowser: () -> Unit, viewModel: DomainsViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     var pendingUnconfirmed by remember { mutableStateOf<String?>(null) }
@@ -102,6 +102,7 @@ fun DomainsScreen(viewModel: DomainsViewModel = hiltViewModel()) {
             } else {
                 DomainList(
                     state = state,
+                    onOpen = { d -> viewModel.open(d.host); onOpenInBrowser() },
                     onSelect = { d ->
                         if (d.trust == Trust.CONFIRMED) viewModel.select(d.host) else pendingUnconfirmed = d.host
                     },
@@ -151,7 +152,7 @@ private fun EmptyState() {
 }
 
 @Composable
-private fun DomainList(state: DomainsUiState, onSelect: (DomainEntity) -> Unit) {
+private fun DomainList(state: DomainsUiState, onSelect: (DomainEntity) -> Unit, onOpen: (DomainEntity) -> Unit) {
     LazyColumn(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -165,7 +166,7 @@ private fun DomainList(state: DomainsUiState, onSelect: (DomainEntity) -> Unit) 
             )
         }
         items(state.usable, key = { it.host }) { d ->
-            DomainCard(d, selected = d.host == state.preferredHost, selectable = true, onSelect = { onSelect(d) })
+            DomainCard(d, selected = d.host == state.preferredHost, selectable = true, onSelect = { onSelect(d) }, onOpen = { onOpen(d) })
         }
         if (state.fraudulent.isNotEmpty()) {
             item {
@@ -177,14 +178,14 @@ private fun DomainList(state: DomainsUiState, onSelect: (DomainEntity) -> Unit) 
                 )
             }
             items(state.fraudulent, key = { "fraud-" + it.host }) { d ->
-                DomainCard(d, selected = false, selectable = false, onSelect = {})
+                DomainCard(d, selected = false, selectable = false, onSelect = {}, onOpen = null)
             }
         }
     }
 }
 
 @Composable
-private fun DomainCard(d: DomainEntity, selected: Boolean, selectable: Boolean, onSelect: () -> Unit) {
+private fun DomainCard(d: DomainEntity, selected: Boolean, selectable: Boolean, onSelect: () -> Unit, onOpen: (() -> Unit)?) {
     var expanded by rememberSaveable(d.host) { mutableStateOf(false) }
     val colors = LocalStatusColors.current
     val border = when (d.trust) {
@@ -245,6 +246,12 @@ private fun DomainCard(d: DomainEntity, selected: Boolean, selectable: Boolean, 
                     )
                 }
                 if (expanded) DomainDetails(d)
+                // Öffnen nur für bestätigte, erreichbare Domains – Unbestätigte erst nach bewusster Auswahl.
+                if (onOpen != null && d.trust == Trust.CONFIRMED && d.status in setOf(DomainStatus.ONLINE, DomainStatus.SLOW)) {
+                    TextButton(onClick = onOpen, modifier = Modifier.align(Alignment.End)) {
+                        Text(stringResource(R.string.domains_open))
+                    }
+                }
             }
         }
     }

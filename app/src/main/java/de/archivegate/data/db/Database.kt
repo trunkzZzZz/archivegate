@@ -1,5 +1,6 @@
 package de.archivegate.data.db
 
+import androidx.room.AutoMigration
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
@@ -72,7 +73,15 @@ interface DomainDao {
     suspend fun clear()
 }
 
-@Database(entities = [DomainEntity::class], version = 1, exportSchema = true)
+@Database(
+    entities = [DomainEntity::class, BookmarkEntity::class, HistoryEntity::class, DownloadEntity::class],
+    version = 2,
+    exportSchema = true,
+    autoMigrations = [AutoMigration(from = 1, to = 2)],
+)
 abstract class ArchiveGateDatabase : RoomDatabase() {
     abstract fun domainDao(): DomainDao
+    abstract fun bookmarkDao(): BookmarkDao
+    abstract fun historyDao(): HistoryDao
+    abstract fun downloadDao(): DownloadDao
 }

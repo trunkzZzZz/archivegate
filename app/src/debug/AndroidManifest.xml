@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Nur Debug-Builds: Test-Hooks per adb. Nicht exportiert für andere Apps,
+             adb (Shell-UID) darf explizite Broadcasts trotzdem senden. -->
+        <receiver
+            android:name=".debug.SpikeReceiver"
+            android:exported="true"
+            android:permission="android.permission.DUMP" />
+    </application>
+</manifest>

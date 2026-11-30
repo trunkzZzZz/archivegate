@@ -37,4 +37,64 @@
     <string name="refresh_ok">%1$d Domains geprüft, %2$d bestätigt</string>
     <string name="refresh_partial">%1$d Domains geprüft – Quellen nicht erreichbar: %2$s</string>
     <string name="refresh_failed">Aktualisierung fehlgeschlagen: %1$s</string>
+
+    <!-- Navigation -->
+    <string name="nav_domains">Domains</string>
+    <string name="nav_browser">Browser</string>
+    <string name="nav_downloads">Downloads</string>
+    <string name="nav_bookmarks">Lesezeichen</string>
+    <string name="domains_open">Öffnen</string>
+
+    <!-- Browser -->
+    <string name="browser_address_hint">Suchen oder Adresse eingeben</string>
+    <string name="browser_back">Zurück</string>
+    <string name="browser_forward">Vor</string>
+    <string name="browser_reload">Neu laden</string>
+    <string name="browser_stop">Stopp</string>
+    <string name="browser_home">Startseite</string>
+    <string name="browser_tabs">Tabs</string>
+    <string name="browser_new_tab">Neuer Tab</string>
+    <string name="browser_menu">Menü</string>
+    <string name="browser_bookmark_add">Lesezeichen setzen</string>
+    <string name="browser_bookmark_remove">Lesezeichen entfernen</string>
+    <string name="browser_close_all">Alle Tabs schließen und Daten löschen</string>
+    <string name="browser_closed_all">Tabs geschlossen, Cookies und Websitedaten gelöscht</string>
+    <string name="browser_secure">Verbindung verschlüsselt</string>
+    <string name="browser_insecure">Verbindung nicht verschlüsselt</string>
+    <string name="browser_private_badge">Privat</string>
+    <string name="browser_no_home_title">Noch keine bestätigte Domain</string>
+    <string name="browser_no_home_text">Der Domain-Finder sucht gerade nach den offiziellen Adressen. Sobald eine bestätigt ist, öffnet sie sich hier.</string>
+    <string name="browser_show_domains">Domains anzeigen</string>
+    <string name="browser_close_tab">Tab schließen</string>
+
+    <!-- Dialoge von Webseiten -->
+    <string name="prompt_ok">OK</string>
+    <string name="prompt_page_says">Die Seite meldet</string>
+
+    <!-- Downloads -->
+    <string name="downloads_title">Downloads</string>
+    <string name="downloads_empty">Noch keine Downloads.</string>
+    <string name="downloads_change_folder">Ordner ändern</string>
+    <string name="downloads_clear_finished">Erledigte entfernen</string>
+    <string name="downloads_open">Öffnen</string>
+    <string name="downloads_cancel">Abbrechen</string>
+    <string name="downloads_remove">Entfernen</string>
+    <string name="downloads_state_waiting">wartet auf Speicherort</string>
+    <string name="downloads_state_running">lädt …</string>
+    <string name="downloads_state_completed">fertig</string>
+    <string name="downloads_state_failed">fehlgeschlagen: %1$s</string>
+    <string name="downloads_state_cancelled">abgebrochen</string>
+    <string name="downloads_no_app">Keine App zum Öffnen dieses Dateityps gefunden</string>
+    <string name="downloads_choose_folder_title">Speicherort wählen</string>
+    <string name="downloads_choose_folder_text">Wähle einmalig einen Ordner für Downloads. ArchiveGate erhält nur Zugriff auf diesen Ordner.</string>
+    <string name="downloads_choose_folder_confirm">Ordner wählen</string>
+    <string name="downloads_channel">Downloads</string>
+    <string name="downloads_notification_title">%1$d Downloads laufen</string>
+
+    <!-- Lesezeichen / Verlauf -->
+    <string name="bookmarks_title">Lesezeichen</string>
+    <string name="bookmarks_empty">Noch keine Lesezeichen. Tippe im Browser auf den Stern.</string>
+    <string name="history_title">Verlauf</string>
+    <string name="history_private_hint">Im privaten Modus wird kein Verlauf gespeichert.</string>
+    <string name="delete">Löschen</string>
 </resources>
