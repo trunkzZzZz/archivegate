@@ -36,11 +36,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
-import dagger.hilt.android.qualifiers.ApplicationContext
 import de.archivegate.R
 import de.archivegate.data.db.DownloadEntity
 import de.archivegate.data.db.DownloadState
-import de.archivegate.data.settings.SettingsRepository
 import de.archivegate.downloads.DownloadController
 import de.archivegate.downloads.formatBytes
 import de.archivegate.ui.theme.LocalStatusColors
@@ -53,8 +51,6 @@ import javax.inject.Inject
 @HiltViewModel
 class DownloadsViewModel @Inject constructor(
     private val controller: DownloadController,
-    private val settings: SettingsRepository,
-    @ApplicationContext private val context: Context,
 ) : ViewModel() {
     val downloads: StateFlow<List<DownloadEntity>> = controller.downloads
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -66,10 +62,7 @@ class DownloadsViewModel @Inject constructor(
 
     /** Neuer Standardordner (über "Ordner ändern"). */
     fun changeFolder(tree: Uri) {
-        context.contentResolver.takePersistableUriPermission(
-            tree, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
-        )
-        viewModelScope.launch { settings.setDownloadTreeUri(tree.toString()) }
+        viewModelScope.launch { controller.changeFolder(tree) }
     }
 }
 

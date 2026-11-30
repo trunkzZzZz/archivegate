@@ -8,6 +8,8 @@ import dagger.hilt.android.AndroidEntryPoint
 import de.archivegate.browser.BrowserRoute
 import de.archivegate.browser.GateExtension
 import de.archivegate.browser.GeckoRuntimeProvider
+import de.archivegate.data.settings.SettingsRepository
+import kotlinx.coroutines.runBlocking
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoSessionSettings
@@ -27,8 +29,15 @@ class SpikeReceiver : BroadcastReceiver() {
 
     @Inject lateinit var runtimeProvider: GeckoRuntimeProvider
     @Inject lateinit var gate: GateExtension
+    @Inject lateinit var settings: SettingsRepository
 
     override fun onReceive(context: Context, intent: Intent) {
+        if (intent.getBooleanExtra("reset_download_folder", false)) {
+            // Simuliert den Erststart: nächster Download fragt wieder nach dem Ordner.
+            runBlocking { settings.setDownloadTreeUri(null) }
+            Log.i(TAG, "Download-Ordner zurückgesetzt")
+            return
+        }
         gate.install()
         intent.getStringExtra("route")?.let { gate.setRoute(parseRoute(it)) }
         val url = intent.getStringExtra("url") ?: return

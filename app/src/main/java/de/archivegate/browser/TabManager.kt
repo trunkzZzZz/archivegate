@@ -162,7 +162,15 @@ class TabManager @Inject constructor(
         ) {
             val t = tab(tabId) ?: return
             val location = url.orEmpty()
-            t.update { it.copy(url = if (location.startsWith(ERROR_PAGE_PREFIX)) it.url else location) }
+            // TLS-Status erst bei echtem Seitenwechsel zurücksetzen – ein Download startet zwar
+            // eine Ladeoperation (onPageStart), wechselt aber nicht die Seite.
+            t.update {
+                when {
+                    location.startsWith(ERROR_PAGE_PREFIX) -> it
+                    location != it.url -> it.copy(url = location, isSecure = null)
+                    else -> it
+                }
+            }
             if (!t.isPrivate && (location.startsWith("https://") || location.startsWith("http://"))) {
                 scope.launch { historyDao.insert(HistoryEntity(url = location, title = "", visitedAt = System.currentTimeMillis())) }
             }
@@ -204,7 +212,7 @@ class TabManager @Inject constructor(
     private fun progressDelegate(tabId: Long) = object : GeckoSession.ProgressDelegate {
         override fun onPageStart(session: GeckoSession, url: String) {
             if (url.startsWith(ERROR_PAGE_PREFIX)) return
-            tab(tabId)?.update { it.copy(isLoading = true, progress = 0, lastError = null, isSecure = null) }
+            tab(tabId)?.update { it.copy(isLoading = true, progress = 0, lastError = null) }
         }
 
         override fun onPageStop(session: GeckoSession, success: Boolean) {
