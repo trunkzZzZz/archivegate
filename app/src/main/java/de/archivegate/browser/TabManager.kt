@@ -88,18 +88,24 @@ class TabManager @Inject constructor(
     /** Lädt eine Eingabe/URL im aktiven Tab (oder einem neuen). */
     suspend fun open(url: String, newTab: Boolean = false) {
         prepare()
-        val tab = if (newTab || activeTab.value == null) newTab() else activeTab.value!!
-        tab.session.value.loadUri(url)
+        // Synchron ermitteln: activeTab (StateFlow) hinkt direkt nach newTab() noch hinterher.
+        val current = if (newTab) null else currentTab()
+        if (current == null) newTab(url = url) else current.session.value.loadUri(url)
     }
 
+    /** Neuer Tab; mit [url] wird diese direkt in der neuen Session geladen. */
     @MainThread
-    suspend fun newTab(select: Boolean = true): BrowserTab {
+    suspend fun newTab(select: Boolean = true, url: String? = null): BrowserTab {
         prepare()
         val private = settings.settings.first().privateMode
         val id = nextId++
         val session = createSession(id, private).also { it.open(runtimeProvider.get()) }
-        return addTab(BrowserTab(id, session, private), select)
+        val tab = addTab(BrowserTab(id, session, private), select)
+        url?.let(session::loadUri)
+        return tab
     }
+
+    private fun currentTab(): BrowserTab? = _activeId.value?.let { id -> _tabs.value.firstOrNull { it.id == id } }
 
     @MainThread
     fun select(id: Long) {

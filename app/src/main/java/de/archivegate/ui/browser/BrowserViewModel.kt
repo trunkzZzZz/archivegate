@@ -77,8 +77,7 @@ class BrowserViewModel @Inject constructor(
 
     fun newTab() {
         viewModelScope.launch {
-            tabs.newTab()
-            homeHost.value?.let { tabs.open(HostNormalizer.canonicalUrl(it)) }
+            tabs.newTab(url = homeHost.value?.let(HostNormalizer::canonicalUrl))
         }
     }
 

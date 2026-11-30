@@ -327,7 +327,8 @@ private fun AddressField(
     }
 }
 
-private fun displayUrl(url: String): String = url.removePrefix("https://").removePrefix("www.").removeSuffix("/")
+private fun displayUrl(url: String): String =
+    if (url == "about:blank") "" else url.removePrefix("https://").removePrefix("www.").removeSuffix("/")
 
 @Composable
 private fun TabCounter(count: Int, isPrivate: Boolean, onClick: () -> Unit) {

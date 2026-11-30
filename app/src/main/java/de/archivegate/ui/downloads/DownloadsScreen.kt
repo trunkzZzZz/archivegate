@@ -13,7 +13,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CleaningServices
+import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material3.Card
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
@@ -82,8 +87,13 @@ fun DownloadsScreen(
             TopAppBar(
                 title = { Text(stringResource(R.string.downloads_title)) },
                 actions = {
-                    TextButton(onClick = onChangeFolder) { Text(stringResource(R.string.downloads_change_folder)) }
-                    TextButton(onClick = viewModel::clearFinished) { Text(stringResource(R.string.downloads_clear_finished)) }
+                    // Symbole statt Textknöpfen: sonst bricht der Titel auf schmalen Displays um.
+                    IconButton(onClick = onChangeFolder) {
+                        Icon(Icons.Default.FolderOpen, stringResource(R.string.downloads_change_folder))
+                    }
+                    IconButton(onClick = viewModel::clearFinished) {
+                        Icon(Icons.Default.CleaningServices, stringResource(R.string.downloads_clear_finished))
+                    }
                 },
             )
         },
