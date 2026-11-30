@@ -112,6 +112,13 @@ dependencies {
     implementation(libs.geckoview)
     implementation(libs.androidx.documentfile)
 
+    // Netzwerkstufen: Tor (+ Bridges), WireGuard, QR-Import
+    implementation(libs.tor.android)
+    implementation(libs.jtorctl)
+    implementation(libs.iptproxy)
+    implementation(libs.wireguard.tunnel)
+    implementation(libs.zxing.embedded)
+
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.mockk)
