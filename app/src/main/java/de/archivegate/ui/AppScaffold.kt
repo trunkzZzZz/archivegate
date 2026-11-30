@@ -1,6 +1,7 @@
 package de.archivegate.ui
 
 import android.Manifest
+import android.app.Activity
 import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -45,6 +46,7 @@ import de.archivegate.R
 import de.archivegate.downloads.DownloadController
 import de.archivegate.net.NetworkController
 import de.archivegate.net.NetworkEvent
+import de.archivegate.core.net.NetworkTier
 import de.archivegate.ui.bookmarks.BookmarksScreen
 import de.archivegate.ui.browser.BrowserScreen
 import de.archivegate.ui.domains.DomainsScreen
@@ -65,11 +67,16 @@ enum class Destination(val route: String, val label: Int, val icon: ImageVector)
 @HiltViewModel
 class AppViewModel @Inject constructor(
     private val downloads: DownloadController,
-    network: NetworkController,
+    private val network: NetworkController,
 ) : ViewModel() {
     val locationRequest: StateFlow<String?> = downloads.locationRequest
     val networkEvents: SharedFlow<NetworkEvent> = network.events
     fun onLocationChosen(uri: Uri?) = downloads.onLocationChosen(uri)
+
+    /** Nach erteilter VPN-Berechtigung WireGuard erneut aktivieren. */
+    fun onVpnPermission(granted: Boolean) {
+        if (granted) network.switchTo(NetworkTier.WIREGUARD)
+    }
 }
 
 @Composable
@@ -92,13 +99,20 @@ fun AppScaffold(
     val showMessage: (String) -> Unit = { msg -> scope.launch { snackbar.showSnackbar(msg) } }
 
     val context = LocalContext.current
+    val vpnPermission = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        viewModel.onVpnPermission(result.resultCode == Activity.RESULT_OK)
+    }
     LaunchedEffect(Unit) {
         viewModel.networkEvents.collect { event ->
             val text = when (event) {
                 is NetworkEvent.Switched -> context.getString(R.string.net_event_switched, event.reason, event.to.label)
                 is NetworkEvent.KillSwitch -> context.getString(R.string.net_event_killswitch, event.tier.label, event.reason)
+                is NetworkEvent.VpnPermissionNeeded -> {
+                    vpnPermission.launch(event.intent)
+                    null
+                }
             }
-            snackbar.showSnackbar(text)
+            text?.let { snackbar.showSnackbar(it) }
         }
     }
     LaunchedEffect(Unit) {

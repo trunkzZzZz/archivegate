@@ -1,5 +1,6 @@
 package de.archivegate.net
 
+import android.content.Intent
 import android.util.Log
 import de.archivegate.browser.BrowserRoute
 import de.archivegate.browser.GateExtension
@@ -14,6 +15,8 @@ import de.archivegate.data.settings.SettingsRepository
 import de.archivegate.di.ApplicationScope
 import de.archivegate.net.tor.TorController
 import de.archivegate.net.tor.TorState
+import de.archivegate.net.wg.WgState
+import de.archivegate.net.wg.WireGuardManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.BufferOverflow
@@ -52,6 +55,8 @@ data class NetworkState(
 sealed interface NetworkEvent {
     data class Switched(val from: NetworkTier, val to: NetworkTier, val reason: String) : NetworkEvent
     data class KillSwitch(val tier: NetworkTier, val reason: String) : NetworkEvent
+    /** Android muss die VPN-Nutzung einmalig bestätigen; die UI startet den System-Dialog. */
+    data class VpnPermissionNeeded(val intent: Intent) : NetworkEvent
 }
 
 /**
@@ -66,6 +71,7 @@ sealed interface NetworkEvent {
 class NetworkController @Inject constructor(
     private val settings: SettingsRepository,
     private val tor: TorController,
+    private val wireGuard: WireGuardManager,
     private val gate: GateExtension,
     private val domains: DomainDao,
     @ApplicationScope private val scope: CoroutineScope,
@@ -117,6 +123,15 @@ class NetworkController @Inject constructor(
                 }
             }
         }
+        // WireGuard-Tunnel bricht im Betrieb weg -> Kill-Switch.
+        scope.launch {
+            wireGuard.state.collect { w ->
+                val s = _state.value
+                if (s.tier == NetworkTier.WIREGUARD && s.status == NetStatus.READY && w is WgState.Failed) {
+                    engageKillSwitch(NetworkTier.WIREGUARD, w.message)
+                }
+            }
+        }
     }
 
     /** Wartet, bis die aktuelle Stufe bereit (true) oder gescheitert (false) ist. */
@@ -162,13 +177,20 @@ class NetworkController @Inject constructor(
         return decision
     }
 
-    /** WireGuard wird erst angeboten, wenn ein Profil eingerichtet ist (Modul 3b). */
-    private fun availableTiers(): Set<NetworkTier> = setOf(NetworkTier.DOH, NetworkTier.TOR)
+    /** WireGuard wird nur angeboten, wenn ein Profil eingerichtet ist. */
+    private suspend fun availableTiers(): Set<NetworkTier> = buildSet {
+        add(NetworkTier.DOH)
+        add(NetworkTier.TOR)
+        if (wireGuard.activeProfile() != null) add(NetworkTier.WIREGUARD)
+    }
 
     private suspend fun activate(tier: NetworkTier) = switchLock.withLock {
+        // Erst sperren, dann die alte Stufe abbauen: beim Wechsel geht nichts ungeschützt raus.
+        setRoute(BrowserRoute.Block("switching"))
+        if (tier != NetworkTier.TOR) tor.stop()
+        if (tier != NetworkTier.WIREGUARD) wireGuard.down()
         when (tier) {
             NetworkTier.DOH -> {
-                tor.stop()
                 setRoute(BrowserRoute.Direct)
                 _state.value = NetworkState(NetworkTier.DOH, NetStatus.READY)
             }
@@ -186,8 +208,25 @@ class NetworkController @Inject constructor(
                 }
             }
             NetworkTier.WIREGUARD -> {
-                setRoute(BrowserRoute.Block("wireguard-missing"))
-                engageKillSwitch(NetworkTier.WIREGUARD, "Kein WireGuard-Profil eingerichtet")
+                _state.value = NetworkState(NetworkTier.WIREGUARD, NetStatus.CONNECTING, "Verbinde Tunnel …")
+                val permission = wireGuard.permissionIntent()
+                when {
+                    wireGuard.activeProfile() == null ->
+                        engageKillSwitch(NetworkTier.WIREGUARD, "Kein WireGuard-Profil eingerichtet")
+                    permission != null -> {
+                        _events.tryEmit(NetworkEvent.VpnPermissionNeeded(permission))
+                        engageKillSwitch(NetworkTier.WIREGUARD, "VPN-Berechtigung fehlt")
+                    }
+                    wireGuard.up() -> {
+                        // Split-Tunnel: der App-Verkehr läuft auf OS-Ebene durch den Tunnel.
+                        setRoute(BrowserRoute.Direct)
+                        _state.value = NetworkState(NetworkTier.WIREGUARD, NetStatus.READY)
+                    }
+                    else -> engageKillSwitch(
+                        NetworkTier.WIREGUARD,
+                        (wireGuard.state.value as? WgState.Failed)?.message ?: "Tunnel konnte nicht aufgebaut werden",
+                    )
+                }
             }
         }
     }

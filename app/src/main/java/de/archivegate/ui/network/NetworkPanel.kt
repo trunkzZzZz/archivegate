@@ -1,5 +1,10 @@
 package de.archivegate.ui.network
 
+import android.content.Context
+import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -15,6 +20,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.VpnLock
@@ -23,6 +29,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -47,7 +54,10 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import de.archivegate.R
 import de.archivegate.core.net.BridgeMode
 import de.archivegate.core.net.NetworkTier
@@ -57,6 +67,10 @@ import de.archivegate.net.NetStatus
 import de.archivegate.net.NetworkController
 import de.archivegate.net.NetworkState
 import de.archivegate.net.tor.TorController
+import de.archivegate.net.wg.WireGuardManager
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.withContext
 import de.archivegate.ui.theme.LocalStatusColors
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -70,10 +84,46 @@ class NetworkViewModel @Inject constructor(
     private val network: NetworkController,
     private val settings: SettingsRepository,
     private val tor: TorController,
+    private val wireGuard: WireGuardManager,
+    @ApplicationContext private val context: Context,
 ) : ViewModel() {
     val state: StateFlow<NetworkState> = network.state
     val appSettings: StateFlow<AppSettings> = settings.settings
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppSettings())
+    val wgProfiles: StateFlow<List<String>> = wireGuard.profiles
+
+    /** Ergebnis des letzten Imports für eine Rückmeldung in der UI. */
+    val importResult = MutableStateFlow<Result<String>?>(null)
+
+    fun importFile(uri: Uri) = viewModelScope.launch {
+        val result = runCatching {
+            withContext(Dispatchers.IO) {
+                context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                    ?.takeIf { it.size < 64 * 1024 }?.decodeToString()
+                    ?: error("Datei leer oder zu groß")
+            }
+        }.fold(
+            onSuccess = { wireGuard.import(it, displayName(uri) ?: "profil") },
+            onFailure = { Result.failure(it) },
+        )
+        importResult.value = result
+    }
+
+    fun importText(text: String) = viewModelScope.launch {
+        importResult.value = wireGuard.import(text, "qr")
+    }
+
+    fun selectProfile(name: String) = viewModelScope.launch {
+        wireGuard.select(name)
+        if (state.value.tier == NetworkTier.WIREGUARD) network.switchTo(NetworkTier.WIREGUARD)
+    }
+
+    fun deleteProfile(name: String) = viewModelScope.launch { wireGuard.delete(name) }
+
+    private fun displayName(uri: Uri): String? =
+        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+            if (c.moveToFirst()) c.getString(0) else null
+        }
 
     /** Wahl gilt auch als neue Startstufe. Ist sie schon gespeichert (z. B. nach Auto-Wechsel), direkt umschalten. */
     fun choose(tier: NetworkTier) = viewModelScope.launch {
@@ -159,6 +209,9 @@ fun NetworkPanel(onDismiss: () -> Unit, viewModel: NetworkViewModel = hiltViewMo
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
             BridgeSettings(s, onSave = viewModel::setBridges)
 
+            HorizontalDivider(Modifier.padding(vertical = 8.dp))
+            WireGuardProfiles(viewModel, s.wgActiveProfile)
+
             if (state.tier == NetworkTier.TOR && state.status == NetStatus.READY) {
                 TextButton(onClick = { viewModel.newIdentity() }) { Text(stringResource(R.string.net_new_identity)) }
             }
@@ -185,6 +238,61 @@ private fun TierRow(tier: NetworkTier, description: String, state: NetworkState,
         if (active && state.status == NetStatus.CONNECTING) {
             CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
         }
+    }
+}
+
+@Composable
+private fun WireGuardProfiles(viewModel: NetworkViewModel, active: String?) {
+    val profiles by viewModel.wgProfiles.collectAsStateWithLifecycle()
+    val result by viewModel.importResult.collectAsStateWithLifecycle()
+    val pickFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let(viewModel::importFile)
+    }
+    val scanPrompt = stringResource(R.string.net_wg_scan_prompt)
+    val scanQr = rememberLauncherForActivityResult(ScanContract()) { r ->
+        r.contents?.let(viewModel::importText)
+    }
+
+    Text(stringResource(R.string.net_wg_title), style = MaterialTheme.typography.bodyLarge)
+    Text(
+        stringResource(R.string.net_wg_profiles_desc),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    profiles.forEach { name ->
+        Row(
+            Modifier.fillMaxWidth().clickable { viewModel.selectProfile(name) },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            RadioButton(selected = name == active, onClick = { viewModel.selectProfile(name) })
+            Text(name, Modifier.weight(1f))
+            IconButton(onClick = { viewModel.deleteProfile(name) }) {
+                Icon(Icons.Default.Delete, stringResource(R.string.delete))
+            }
+        }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        TextButton(onClick = { pickFile.launch(arrayOf("*/*")) }) { Text(stringResource(R.string.net_wg_import_file)) }
+        TextButton(onClick = {
+            scanQr.launch(
+                ScanOptions()
+                    .setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+                    .setBeepEnabled(false)
+                    .setOrientationLocked(false)
+                    .setPrompt(scanPrompt),
+            )
+        }) { Text(stringResource(R.string.net_wg_import_qr)) }
+    }
+    result?.let { r ->
+        val colors = LocalStatusColors.current
+        Text(
+            r.fold(
+                onSuccess = { stringResource(R.string.net_wg_imported, it) },
+                onFailure = { stringResource(R.string.net_wg_import_failed, it.message.orEmpty()) },
+            ),
+            color = if (r.isSuccess) colors.ok else colors.bad,
+            style = MaterialTheme.typography.bodySmall,
+        )
     }
 }
 

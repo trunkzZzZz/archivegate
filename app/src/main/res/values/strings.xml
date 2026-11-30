@@ -121,4 +121,12 @@
     <string name="net_new_identity">Neue Tor-Identität</string>
     <string name="net_event_switched">Sperre erkannt (%1$s) – wechsle zu %2$s</string>
     <string name="net_event_killswitch">%1$s ausgefallen – Verbindungen blockiert: %2$s</string>
+
+    <string name="net_wg_title">WireGuard-Profile</string>
+    <string name="net_wg_profiles_desc">Konfiguration z. B. aus dem Proton-VPN-Konto (WireGuard-Datei oder QR-Code). Nur ArchiveGate nutzt den Tunnel.</string>
+    <string name="net_wg_import_file">Datei importieren</string>
+    <string name="net_wg_import_qr">QR-Code scannen</string>
+    <string name="net_wg_scan_prompt">WireGuard-QR-Code scannen</string>
+    <string name="net_wg_imported">Profil „%1$s“ importiert</string>
+    <string name="net_wg_import_failed">Import fehlgeschlagen: %1$s</string>
 </resources>

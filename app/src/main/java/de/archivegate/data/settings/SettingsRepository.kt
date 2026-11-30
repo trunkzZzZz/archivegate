@@ -39,6 +39,8 @@ data class AppSettings(
     val bridgeMode: BridgeMode = BridgeMode.NONE,
     /** Eigene Bridge-Zeilen (eine pro Zeile), z. B. von bridges.torproject.org. */
     val customBridges: String = "",
+    /** Name des aktiven WireGuard-Profils (Datei in filesDir/wireguard). */
+    val wgActiveProfile: String? = null,
 ) {
     companion object {
         const val DEFAULT_REFRESH_HOURS = 24
@@ -69,6 +71,7 @@ class SettingsRepository @Inject constructor(
                 autoFallback = p[Keys.AUTO_FALLBACK] ?: true,
                 bridgeMode = p[Keys.BRIDGE_MODE]?.let { runCatching { BridgeMode.valueOf(it) }.getOrNull() } ?: BridgeMode.NONE,
                 customBridges = p[Keys.CUSTOM_BRIDGES].orEmpty(),
+                wgActiveProfile = p[Keys.WG_PROFILE],
             )
         }
 
@@ -114,7 +117,12 @@ class SettingsRepository @Inject constructor(
         it[Keys.MOAT_FETCHED] = fetchedAt
     }
 
+    suspend fun setWgActiveProfile(name: String?) = dataStore.edit {
+        if (name == null) it.remove(Keys.WG_PROFILE) else it[Keys.WG_PROFILE] = name
+    }
+
     private object Keys {
+        val WG_PROFILE = stringPreferencesKey("wg_profile")
         val NETWORK_TIER = stringPreferencesKey("network_tier")
         val AUTO_FALLBACK = booleanPreferencesKey("auto_fallback")
         val BRIDGE_MODE = stringPreferencesKey("bridge_mode")
