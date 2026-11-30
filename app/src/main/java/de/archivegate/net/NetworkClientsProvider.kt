@@ -1,6 +1,9 @@
 package de.archivegate.net
 
+import android.util.Log
+import de.archivegate.BuildConfig
 import de.archivegate.core.net.DohClientFactory
+import de.archivegate.core.net.UserAgent
 import de.archivegate.core.net.DohResolver
 import de.archivegate.core.net.NetworkClients
 import de.archivegate.data.settings.SettingsRepository
@@ -29,7 +32,20 @@ class NetworkClientsProvider @Inject constructor(
         val key = Key(s.dohResolver, s.customDohUrl)
         return lock.withLock {
             cached?.takeIf { it.first == key }?.second
-                ?: DohClientFactory.clients(key.resolver, key.customUrl).also { cached = key to it }
+                ?: DohClientFactory.clients(key.resolver, key.customUrl, userAgent).also { cached = key to it }
+        }
+    }
+
+    companion object {
+        val userAgent: String = UserAgent.build(BuildConfig.VERSION_NAME, BuildConfig.CONTACT_URL)
+
+        init {
+            if (BuildConfig.CONTACT_URL.isBlank()) {
+                Log.w(
+                    "NetworkClients",
+                    "archivegate.contactUrl ist nicht gesetzt – Wikidata/Wikipedia antworten dann mit HTTP 403.",
+                )
+            }
         }
     }
 }

@@ -54,10 +54,10 @@ object DohClientFactory {
             .build()
     }
 
-    fun clients(resolver: DohResolver, customUrl: String?): NetworkClients {
+    fun clients(resolver: DohResolver, customUrl: String?, userAgent: String): NetworkClients {
         val base = baseClient()
         val doh = dns(resolver, customUrl, base)
-        val http = base.newBuilder().dns(doh).build()
+        val http = base.newBuilder().dns(doh).addInterceptor(UserAgentInterceptor(userAgent)).build()
         return object : NetworkClients {
             override val http = http
             override val systemDns = Dns.SYSTEM

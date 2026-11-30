@@ -5,7 +5,6 @@ import de.archivegate.core.block.BlockDetector
 import de.archivegate.core.block.DnsAnswer
 import de.archivegate.core.block.HttpFailure
 import de.archivegate.core.block.HttpObservation
-import de.archivegate.core.net.APP_USER_AGENT
 import de.archivegate.core.net.NetworkClients
 import de.archivegate.core.net.await
 import kotlinx.coroutines.CancellationException
@@ -63,7 +62,6 @@ class DomainProber @Inject constructor(
             val secure = secureDeferred.await()
 
             val request = Request.Builder().url(url)
-                .header("User-Agent", APP_USER_AGENT)
                 .header("Accept-Language", "en")
                 .build()
 

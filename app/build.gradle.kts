@@ -1,9 +1,26 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
     alias(libs.plugins.hilt)
     alias(libs.plugins.room)
+}
+
+fun contactUrl(): String {
+    val fromGradle = providers.gradleProperty("archivegate.contactUrl").orNull
+    val fromLocal = rootProject.file("local.properties").takeIf { it.isFile }?.let { f ->
+        Properties().apply { f.inputStream().use { load(it) } }.getProperty("archivegate.contactUrl")
+    }
+    val url = (fromGradle ?: fromLocal).orEmpty().trim()
+    require(url.isEmpty() || url.matches(Regex("""https://[^\s"\\]+"""))) {
+        "archivegate.contactUrl muss eine https-URL ohne Leerzeichen/Anführungszeichen sein: '$url'"
+    }
+    if (url.isEmpty()) {
+        logger.warn("w: archivegate.contactUrl fehlt – Wikidata/Wikipedia blockieren die App dann (HTTP 403). Siehe README.")
+    }
+    return url
 }
 
 android {
@@ -23,6 +40,10 @@ android {
 
         // Nur 64-Bit-ARM: GeckoView bringt ~80 MB native Libs pro ABI mit.
         ndk { abiFilters += "arm64-v8a" }
+
+        // Kontakt-URL für den User-Agent (Wikimedia-Policy). Quelle: gradle.properties,
+        // ~/.gradle/gradle.properties oder local.properties – nie hart im Code.
+        buildConfigField("String", "CONTACT_URL", "\"${contactUrl()}\"")
     }
 
     buildTypes {

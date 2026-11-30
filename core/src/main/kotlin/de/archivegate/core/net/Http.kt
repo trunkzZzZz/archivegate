@@ -12,8 +12,26 @@ import java.io.IOException
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
-/** Generischer User-Agent ohne Geräte- oder Personendaten. */
-const val APP_USER_AGENT = "ArchiveGate/0.1 (Android; open-source client)"
+/**
+ * User-Agent nach der Wikimedia-User-Agent-Policy: Name/Version plus Kontakt-URL des Projekts.
+ * Ohne Kontakt antwortet Wikimedia Apps mit HTTP 403 ("Too many requests").
+ * Enthält keine Geräte- oder Personendaten.
+ */
+object UserAgent {
+    fun build(version: String, contactUrl: String?): String =
+        if (contactUrl.isNullOrBlank()) "ArchiveGate/$version" else "ArchiveGate/$version (+$contactUrl)"
+}
+
+/** Setzt den User-Agent für alle Requests eines Clients (sofern nicht explizit gesetzt). */
+class UserAgentInterceptor(private val userAgent: String) : okhttp3.Interceptor {
+    override fun intercept(chain: okhttp3.Interceptor.Chain): Response {
+        val request = chain.request()
+        return chain.proceed(
+            if (request.header("User-Agent") != null) request
+            else request.newBuilder().header("User-Agent", userAgent).build(),
+        )
+    }
+}
 
 /** Führt den Call aus und bricht ihn ab, wenn die Coroutine abgebrochen wird. */
 suspend fun Call.await(): Response = suspendCancellableCoroutine { cont ->
@@ -24,7 +42,8 @@ suspend fun Call.await(): Response = suspendCancellableCoroutine { cont ->
     })
 }
 
-class HttpStatusException(val code: Int, url: String) : IOException("HTTP $code für $url")
+class HttpStatusException(val code: Int, url: String, detail: String = "") :
+    IOException("HTTP $code für $url" + if (detail.isNotBlank()) " – $detail" else "")
 
 /** GET mit begrenzter Body-Größe; wirft bei Nicht-2xx. */
 suspend fun OkHttpClient.getText(
@@ -33,11 +52,16 @@ suspend fun OkHttpClient.getText(
     headers: Map<String, String> = emptyMap(),
 ): String {
     val request = Request.Builder().url(url).apply {
-        header("User-Agent", APP_USER_AGENT)
         headers.forEach { (k, v) -> header(k, v) }
     }.build()
     return newCall(request).await().use { response ->
-        if (!response.isSuccessful) throw HttpStatusException(response.code, url)
+        if (!response.isSuccessful) {
+            val detail = withContext(Dispatchers.IO) { response.peekBody(16 * 1024).string() }
+                .replace(Regex("(?is)<(style|script|head)[^>]*>.*?</\\1>"), " ")
+                .replace(Regex("<[^>]+>"), " ").replace(Regex("\\s+"), " ").trim()
+                .take(400)
+            throw HttpStatusException(response.code, url, detail)
+        }
         withContext(Dispatchers.IO) { response.peekBody(maxBytes).string() }
     }
 }

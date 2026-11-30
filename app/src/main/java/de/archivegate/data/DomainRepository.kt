@@ -1,5 +1,6 @@
 package de.archivegate.data
 
+import android.util.Log
 import de.archivegate.core.domain.DomainFinder
 import de.archivegate.core.domain.FoundDomain
 import de.archivegate.core.domain.TrustCarryOver
@@ -45,11 +46,14 @@ class DomainRepository @Inject constructor(
             val report = finder.run(clientsProvider.current(), listOf(current.onionSeed).filter { it.isNotBlank() })
             if (report.allSourcesFailed) {
                 // Offline o. Ä.: Bestand NICHT anfassen, sonst würden alle Domains zurückgestuft.
-                return@withLock RefreshOutcome.Failure(report.sources.mapNotNull { it.error }.distinct().joinToString("; "))
+                val reason = report.sources.mapNotNull { it.error }.distinct().joinToString("; ")
+                Log.w(TAG, "Alle Quellen fehlgeschlagen: $reason")
+                return@withLock RefreshOutcome.Failure(reason)
             }
 
             val timestamp = now()
             val failed = failedSources(report.sources)
+            report.sources.filter { it.error != null }.forEach { Log.i(TAG, "${it.source}: ${it.error}") }
             val existing = dao.getAll().associateBy { it.host }
             val updated = report.domains.map { toEntity(it, existing[it.candidate.host], failed, timestamp) }
 
@@ -74,6 +78,7 @@ class DomainRepository @Inject constructor(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            Log.w(TAG, "Aktualisierung fehlgeschlagen", e)
             RefreshOutcome.Failure(e.message ?: e::class.simpleName.orEmpty())
         }
     }
@@ -135,6 +140,7 @@ class DomainRepository @Inject constructor(
     }
 
     companion object {
+        private const val TAG = "DomainRepository"
         private const val FORGET_AFTER_MS = 30L * 24 * 60 * 60 * 1000
     }
 }
