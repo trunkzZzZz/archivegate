@@ -9,6 +9,11 @@ import de.archivegate.browser.PromptController
 import de.archivegate.browser.TabManager
 import de.archivegate.core.browser.AddressInput
 import de.archivegate.core.domain.HostNormalizer
+import de.archivegate.core.model.Trust
+import de.archivegate.core.net.NetworkTier
+import de.archivegate.net.NetStatus
+import de.archivegate.net.NetworkController
+import de.archivegate.net.NetworkState
 import de.archivegate.data.DomainRepository
 import de.archivegate.data.db.BookmarkDao
 import de.archivegate.data.db.BookmarkEntity
@@ -16,6 +21,7 @@ import de.archivegate.data.settings.SettingsRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
@@ -31,6 +37,7 @@ class BrowserViewModel @Inject constructor(
     private val tabs: TabManager,
     private val bookmarks: BookmarkDao,
     private val domains: DomainRepository,
+    network: NetworkController,
     prompts: PromptController,
     settings: SettingsRepository,
 ) : ViewModel() {
@@ -38,9 +45,20 @@ class BrowserViewModel @Inject constructor(
     val activeTab: StateFlow<BrowserTab?> = tabs.activeTab
     val allTabs: StateFlow<List<BrowserTab>> = tabs.tabs
     val prompt: StateFlow<PagePrompt?> = prompts.current
+    val networkState: StateFlow<NetworkState> = network.state
 
-    val homeHost: StateFlow<String?> = settings.settings.map { it.preferredHost }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    /**
+     * Startseite: bevorzugte Domain – bei aktivem Tor eine bekannte, nicht als Betrug
+     * gemeldete .onion-Adresse (selbstauthentifizierend, kein Exit-Knoten nötig).
+     */
+    val homeHost: StateFlow<String?> = combine(
+        settings.settings.map { it.preferredHost },
+        network.state.map { it.tier == NetworkTier.TOR && it.status == NetStatus.READY }.distinctUntilChanged(),
+        domains.domains,
+    ) { preferred, torReady, all ->
+        val onion = all.firstOrNull { it.isOnion && it.trust != Trust.FRAUDULENT }?.host
+        if (torReady && onion != null) onion else preferred
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     val isBookmarked: StateFlow<Boolean> = tabs.activeTab
         .flatMapLatest { tab -> tab?.state?.map { it.url } ?: flowOf("") }

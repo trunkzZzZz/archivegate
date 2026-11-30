@@ -30,6 +30,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
@@ -42,10 +43,13 @@ import androidx.navigation.compose.rememberNavController
 import dagger.hilt.android.lifecycle.HiltViewModel
 import de.archivegate.R
 import de.archivegate.downloads.DownloadController
+import de.archivegate.net.NetworkController
+import de.archivegate.net.NetworkEvent
 import de.archivegate.ui.bookmarks.BookmarksScreen
 import de.archivegate.ui.browser.BrowserScreen
 import de.archivegate.ui.domains.DomainsScreen
 import de.archivegate.ui.downloads.DownloadsScreen
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
@@ -59,8 +63,12 @@ enum class Destination(val route: String, val label: Int, val icon: ImageVector)
 }
 
 @HiltViewModel
-class AppViewModel @Inject constructor(private val downloads: DownloadController) : ViewModel() {
+class AppViewModel @Inject constructor(
+    private val downloads: DownloadController,
+    network: NetworkController,
+) : ViewModel() {
     val locationRequest: StateFlow<String?> = downloads.locationRequest
+    val networkEvents: SharedFlow<NetworkEvent> = network.events
     fun onLocationChosen(uri: Uri?) = downloads.onLocationChosen(uri)
 }
 
@@ -83,6 +91,16 @@ fun AppScaffold(
     }
     val showMessage: (String) -> Unit = { msg -> scope.launch { snackbar.showSnackbar(msg) } }
 
+    val context = LocalContext.current
+    LaunchedEffect(Unit) {
+        viewModel.networkEvents.collect { event ->
+            val text = when (event) {
+                is NetworkEvent.Switched -> context.getString(R.string.net_event_switched, event.reason, event.to.label)
+                is NetworkEvent.KillSwitch -> context.getString(R.string.net_event_killswitch, event.tier.label, event.reason)
+            }
+            snackbar.showSnackbar(text)
+        }
+    }
     LaunchedEffect(Unit) {
         requestedDestination.receiveAsFlow().collect { route ->
             Destination.entries.firstOrNull { it.route == route }?.let(::navigate)

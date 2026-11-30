@@ -77,6 +77,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import de.archivegate.R
 import de.archivegate.browser.BrowserTab
 import de.archivegate.browser.TabState
+import de.archivegate.ui.network.NetworkPanel
+import de.archivegate.ui.network.NetworkStatusBar
 import de.archivegate.ui.theme.LocalStatusColors
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.mozilla.geckoview.GeckoSession
@@ -98,7 +100,9 @@ fun BrowserScreen(
     val state by (tab?.state ?: emptyState).collectAsStateWithLifecycle()
     val session = tab?.session?.collectAsStateWithLifecycle()?.value
 
+    val network by viewModel.networkState.collectAsStateWithLifecycle()
     var showTabs by remember { mutableStateOf(false) }
+    var showNetwork by remember { mutableStateOf(false) }
     val closedAllMessage = stringResource(R.string.browser_closed_all)
 
     BackHandler(enabled = state.canGoBack) { viewModel.back() }
@@ -119,6 +123,7 @@ fun BrowserScreen(
             onNewTab = viewModel::newTab,
             onCloseAll = { viewModel.closeAllAndClear(); onMessage(closedAllMessage) },
         )
+        NetworkStatusBar(network, onClick = { showNetwork = true })
         Box(Modifier.fillMaxWidth().height(3.dp)) {
             if (state.isLoading) {
                 LinearProgressIndicator(
@@ -146,6 +151,8 @@ fun BrowserScreen(
             onDismiss = { showTabs = false },
         )
     }
+
+    if (showNetwork) NetworkPanel(onDismiss = { showNetwork = false })
 
     prompt?.let { PromptDialog(it) }
 }

@@ -1,8 +1,15 @@
 package de.archivegate.browser
 
+import android.net.Uri
 import android.util.Log
 import androidx.annotation.MainThread
+import de.archivegate.core.block.BlockSignatures
 import de.archivegate.core.browser.AddressInput
+import de.archivegate.core.net.FailureKind
+import de.archivegate.core.net.FallbackDecision
+import de.archivegate.core.net.NetworkTier
+import de.archivegate.net.NetStatus
+import de.archivegate.net.NetworkController
 import de.archivegate.data.db.HistoryDao
 import de.archivegate.data.db.HistoryEntity
 import de.archivegate.data.settings.SettingsRepository
@@ -44,6 +51,8 @@ class TabManager @Inject constructor(
     private val downloads: DownloadController,
     private val settings: SettingsRepository,
     private val historyDao: HistoryDao,
+    private val network: NetworkController,
+    private val blockSignatures: BlockSignatures,
     @ApplicationScope private val scope: CoroutineScope,
 ) {
     private val _tabs = MutableStateFlow<List<BrowserTab>>(emptyList())
@@ -73,11 +82,41 @@ class TabManager @Inject constructor(
             // Reste aus einer abgebrochenen Sitzung (z. B. Prozess-Tod) entfernen.
             runtime.storageController.clearData(StorageController.ClearFlags.ALL)
         }
-        gate.install()
-        gate.setRoute(BrowserRoute.Direct) // Modul 3: Route kommt aus der Netzwerkstufe.
+        gate.install() // Die Route setzt ausschließlich der NetworkController.
         val confirmed = withTimeoutOrNull(ROUTE_TIMEOUT_MS) { gate.appliedRoute.first { it != null } }
         if (confirmed == null) Log.w(TAG, "Gate-Erweiterung hat die Route nicht bestätigt – Anfragen bleiben blockiert")
         prepared = true
+    }
+
+    /**
+     * Wartet vor dem Laden, bis die Netzwerkstufe bereit ist (z. B. Tor-Bootstrap).
+     * Scheitert sie, wird trotzdem geladen – der Kill-Switch blockiert dann sichtbar mit Fehlerseite.
+     */
+    private suspend fun awaitNetwork() {
+        network.awaitReady()
+        // Die neue Route muss in der Erweiterung angekommen sein, bevor die Seite lädt.
+        withTimeoutOrNull(ROUTE_TIMEOUT_MS) { gate.appliedRoute.first { it == expectedRoute() } }
+    }
+
+    private fun expectedRoute(): String {
+        val s = network.state.value
+        return when {
+            s.status != NetStatus.READY && s.tier.anonymizing -> "block"
+            s.tier == NetworkTier.TOR -> "socks"
+            else -> "direct"
+        }
+    }
+
+    /** Ladefehler an die Fallback-Logik melden; bei Stufenwechsel die Seite neu laden. */
+    private fun reportLoadFailure(tabId: Long, uri: String, kind: FailureKind) {
+        val host = runCatching { Uri.parse(uri).host }.getOrNull() ?: return
+        scope.launch(Dispatchers.Main.immediate) {
+            val decision = network.reportFailure(host, kind)
+            if (decision is FallbackDecision.SwitchTo && network.awaitReady()) {
+                awaitNetwork()
+                tab(tabId)?.session?.value?.loadUri(uri)
+            }
+        }
     }
 
     /** Wie [open], aber unabhängig vom Lebenszyklus des Aufrufers (z. B. ViewModel eines anderen Screens). */
@@ -88,6 +127,7 @@ class TabManager @Inject constructor(
     /** Lädt eine Eingabe/URL im aktiven Tab (oder einem neuen). */
     suspend fun open(url: String, newTab: Boolean = false) {
         prepare()
+        awaitNetwork()
         // Synchron ermitteln: activeTab (StateFlow) hinkt direkt nach newTab() noch hinterher.
         val current = if (newTab) null else currentTab()
         if (current == null) newTab(url = url) else current.session.value.loadUri(url)
@@ -194,6 +234,15 @@ class TabManager @Inject constructor(
             // intent:, market:, mailto:, file: … nie an andere Apps oder das Dateisystem durchreichen.
             val allowed = AddressInput.isAllowedScheme(request.uri)
             if (!allowed) Log.i(TAG, "Schema blockiert: ${request.uri.take(80)}")
+            // Provider leitet auf eine Sperrseite um (z. B. CUII-Hinweis): nicht anzeigen, sondern
+            // als Sperre melden – der NetworkController wechselt ggf. die Stufe und lädt neu.
+            val target = runCatching { Uri.parse(request.uri).host }.getOrNull()
+            val origin = request.triggerUri ?: tab(tabId)?.state?.value?.url
+            if (target != null && origin != null && blockSignatures.blockPageHosts.any { target == it || target.endsWith(".$it") }) {
+                Log.i(TAG, "Weiterleitung auf Sperrseite $target abgefangen")
+                reportLoadFailure(tabId, origin, FailureKind.BLOCK_PAGE)
+                return GeckoResult.fromValue(AllowOrDeny.DENY)
+            }
             return GeckoResult.fromValue(if (allowed) AllowOrDeny.ALLOW else AllowOrDeny.DENY)
         }
 
@@ -211,8 +260,19 @@ class TabManager @Inject constructor(
         override fun onLoadError(session: GeckoSession, uri: String?, error: WebRequestError): GeckoResult<String> {
             tab(tabId)?.update { it.copy(lastError = LoadError(uri.orEmpty(), error.category, error.code), isLoading = false) }
             Log.i(TAG, "Ladefehler ${error.category}/${error.code}: $uri")
+            uri?.let { reportLoadFailure(tabId, it, failureKind(error)) }
             return GeckoResult.fromValue(ErrorPages.uriFor(uri, error))
         }
+    }
+
+    private fun failureKind(e: WebRequestError): FailureKind = when {
+        e.category == WebRequestError.ERROR_CATEGORY_PROXY -> FailureKind.PROXY
+        e.category == WebRequestError.ERROR_CATEGORY_SECURITY -> FailureKind.TLS
+        e.code == WebRequestError.ERROR_UNKNOWN_HOST -> FailureKind.DNS_NOT_FOUND
+        e.code == WebRequestError.ERROR_NET_TIMEOUT -> FailureKind.TIMEOUT
+        e.code == WebRequestError.ERROR_NET_RESET || e.code == WebRequestError.ERROR_NET_INTERRUPT -> FailureKind.CONNECTION_RESET
+        e.code == WebRequestError.ERROR_CONNECTION_REFUSED -> FailureKind.CONNECTION_REFUSED
+        else -> FailureKind.OTHER
     }
 
     private fun progressDelegate(tabId: Long) = object : GeckoSession.ProgressDelegate {

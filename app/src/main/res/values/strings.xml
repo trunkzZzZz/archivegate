@@ -97,4 +97,28 @@
     <string name="history_title">Verlauf</string>
     <string name="history_private_hint">Im privaten Modus wird kein Verlauf gespeichert.</string>
     <string name="delete">Löschen</string>
+
+    <!-- Netzwerk -->
+    <string name="net_title">Verbindung</string>
+    <string name="net_doh_ready">DNS-over-HTTPS · umgeht DNS-Sperren</string>
+    <string name="net_tor_ready">Tor · anonym</string>
+    <string name="net_wg_ready">WireGuard · Tunnel aktiv</string>
+    <string name="net_connecting">%1$s verbindet … %2$d %%</string>
+    <string name="net_killswitch">Kill-Switch: %1$s nicht verfügbar – %2$s</string>
+    <string name="net_doh_desc">Schnell. Reicht gegen reine DNS-Sperren deutscher Provider.</string>
+    <string name="net_tor_desc">Anonym über das Tor-Netz. Langsamer. Bevorzugt .onion, wenn bekannt.</string>
+    <string name="net_wg_desc">Eigener VPN-Zugang (z. B. Proton). Nur ArchiveGate nutzt den Tunnel.</string>
+    <string name="net_auto_title">Bei Sperre automatisch wechseln</string>
+    <string name="net_auto_desc">Nur nach oben (DoH → Tor → WireGuard), nie zurück auf die ungeschützte Verbindung.</string>
+    <string name="net_bridges_title">Tor-Bridges</string>
+    <string name="net_bridges_desc">Für Netze, die Tor selbst blockieren. Eingebaute Bridges kommen vom Tor Project.</string>
+    <string name="net_bridges_none">Keine</string>
+    <string name="net_bridges_obfs4">obfs4</string>
+    <string name="net_bridges_snowflake">Snowflake</string>
+    <string name="net_bridges_custom">Eigene</string>
+    <string name="net_bridges_custom_hint">Bridge-Zeilen, eine pro Zeile</string>
+    <string name="net_bridges_apply">Übernehmen</string>
+    <string name="net_new_identity">Neue Tor-Identität</string>
+    <string name="net_event_switched">Sperre erkannt (%1$s) – wechsle zu %2$s</string>
+    <string name="net_event_killswitch">%1$s ausgefallen – Verbindungen blockiert: %2$s</string>
 </resources>

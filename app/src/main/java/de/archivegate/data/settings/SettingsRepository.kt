@@ -8,9 +8,12 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import de.archivegate.core.net.BridgeMode
 import de.archivegate.core.net.DohResolver
+import de.archivegate.core.net.NetworkTier
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import java.io.IOException
 import javax.inject.Inject
@@ -29,6 +32,13 @@ data class AppSettings(
     val privateMode: Boolean = true,
     /** Per SAF gewählter Download-Ordner (Tree-URI mit dauerhafter Berechtigung). */
     val downloadTreeUri: String? = null,
+    /** Stufe, mit der die App startet. Automatische Wechsel gelten nur bis zum Neustart. */
+    val networkTier: NetworkTier = NetworkTier.DOH,
+    /** Bei erkannter Sperre automatisch zur nächsten Stufe wechseln. */
+    val autoFallback: Boolean = true,
+    val bridgeMode: BridgeMode = BridgeMode.NONE,
+    /** Eigene Bridge-Zeilen (eine pro Zeile), z. B. von bridges.torproject.org. */
+    val customBridges: String = "",
 ) {
     companion object {
         const val DEFAULT_REFRESH_HOURS = 24
@@ -55,6 +65,10 @@ class SettingsRepository @Inject constructor(
                 lastRefreshAt = p[Keys.LAST_REFRESH],
                 privateMode = p[Keys.PRIVATE_MODE] ?: true,
                 downloadTreeUri = p[Keys.DOWNLOAD_TREE],
+                networkTier = p[Keys.NETWORK_TIER]?.let { runCatching { NetworkTier.valueOf(it) }.getOrNull() } ?: NetworkTier.DOH,
+                autoFallback = p[Keys.AUTO_FALLBACK] ?: true,
+                bridgeMode = p[Keys.BRIDGE_MODE]?.let { runCatching { BridgeMode.valueOf(it) }.getOrNull() } ?: BridgeMode.NONE,
+                customBridges = p[Keys.CUSTOM_BRIDGES].orEmpty(),
             )
         }
 
@@ -80,7 +94,33 @@ class SettingsRepository @Inject constructor(
         if (uri == null) p.remove(Keys.DOWNLOAD_TREE) else p[Keys.DOWNLOAD_TREE] = uri
     }
 
+    suspend fun setNetworkTier(tier: NetworkTier) = dataStore.edit { it[Keys.NETWORK_TIER] = tier.name }
+
+    suspend fun setAutoFallback(enabled: Boolean) = dataStore.edit { it[Keys.AUTO_FALLBACK] = enabled }
+
+    suspend fun setBridges(mode: BridgeMode, custom: String) = dataStore.edit {
+        it[Keys.BRIDGE_MODE] = mode.name
+        it[Keys.CUSTOM_BRIDGES] = custom.trim()
+    }
+
+    /** Zwischengespeicherte Moat-Antwort (eingebaute Bridges), siehe BridgeRepository. */
+    suspend fun moatCache(): Pair<String, Long>? = dataStore.data.first().let { p ->
+        val json = p[Keys.MOAT_JSON] ?: return null
+        json to (p[Keys.MOAT_FETCHED] ?: 0L)
+    }
+
+    suspend fun setMoatCache(json: String, fetchedAt: Long) = dataStore.edit {
+        it[Keys.MOAT_JSON] = json
+        it[Keys.MOAT_FETCHED] = fetchedAt
+    }
+
     private object Keys {
+        val NETWORK_TIER = stringPreferencesKey("network_tier")
+        val AUTO_FALLBACK = booleanPreferencesKey("auto_fallback")
+        val BRIDGE_MODE = stringPreferencesKey("bridge_mode")
+        val CUSTOM_BRIDGES = stringPreferencesKey("custom_bridges")
+        val MOAT_JSON = stringPreferencesKey("moat_json")
+        val MOAT_FETCHED = longPreferencesKey("moat_fetched")
         val DOH_RESOLVER = stringPreferencesKey("doh_resolver")
         val CUSTOM_DOH_URL = stringPreferencesKey("custom_doh_url")
         val REFRESH_HOURS = intPreferencesKey("refresh_hours")

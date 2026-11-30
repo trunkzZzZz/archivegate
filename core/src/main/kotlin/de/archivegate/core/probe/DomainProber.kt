@@ -1,6 +1,7 @@
 package de.archivegate.core.probe
 
 import de.archivegate.core.block.BlockAssessment
+import de.archivegate.core.domain.HostNormalizer
 import de.archivegate.core.block.BlockDetector
 import de.archivegate.core.block.DnsAnswer
 import de.archivegate.core.block.HttpFailure
@@ -51,15 +52,18 @@ class DomainProber @Inject constructor(
 ) {
 
     suspend fun probe(host: String, clients: NetworkClients): ProbeResult =
-        probe("https://$host/".toHttpUrl(), clients)
+        probe(HostNormalizer.canonicalUrl(host).toHttpUrl(), clients)
 
     suspend fun probe(url: HttpUrl, clients: NetworkClients, now: () -> Long = System::currentTimeMillis): ProbeResult =
         coroutineScope {
             val host = url.host
-            val systemDeferred = async { resolve(clients.systemDns, host) }
-            val secureDeferred = async { resolve(clients.secureDns, host) }
-            val system = systemDeferred.await()
-            val secure = secureDeferred.await()
+            val (system, secure) = if (clients.resolvesLocally) {
+                val systemDeferred = async { resolve(clients.systemDns, host) }
+                val secureDeferred = async { resolve(clients.secureDns, host) }
+                systemDeferred.await() to secureDeferred.await()
+            } else {
+                NOT_RESOLVED_LOCALLY to NOT_RESOLVED_LOCALLY
+            }
 
             val request = Request.Builder().url(url)
                 .header("Accept-Language", "en")
@@ -129,6 +133,7 @@ class DomainProber @Inject constructor(
     }
 
     companion object {
+        private val NOT_RESOLVED_LOCALLY = DnsAnswer.Failed("über Proxy aufgelöst")
         private const val MAX_BODY = 512L * 1024
         private const val BLOCK_SAMPLE = 64 * 1024
         private const val DNS_TIMEOUT_MS = 6_000L

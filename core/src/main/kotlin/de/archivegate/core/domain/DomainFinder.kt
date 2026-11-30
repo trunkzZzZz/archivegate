@@ -56,7 +56,7 @@ class DomainFinder @Inject constructor(
 
         val probes = mutableMapOf<String, ProbeResult>()
         val phase1 = consensus.evaluate(baseResults.flatMap { it.hits } + seedHits)
-        probeAll(phase1.filter { it.trust == Trust.CONFIRMED && !it.isOnion }.map { it.host }, clients, probes)
+        probeAll(phase1.filter { it.trust == Trust.CONFIRMED && probeable(it, clients) }.map { it.host }, clients, probes)
 
         val mirrorResult = fetchMirrorList(phase1, probes, clients)
         val allResults = baseResults + listOfNotNull(mirrorResult)
@@ -65,7 +65,7 @@ class DomainFinder @Inject constructor(
             mirrorResult?.fraudReports.orEmpty(),
         )
         probeAll(
-            phase2.filter { it.trust != Trust.FRAUDULENT && !it.isOnion && it.host !in probes }.map { it.host },
+            phase2.filter { it.trust != Trust.FRAUDULENT && probeable(it, clients) && it.host !in probes }.map { it.host },
             clients, probes,
         )
 
@@ -108,6 +108,9 @@ class DomainFinder @Inject constructor(
                 async { gate.withPermit { host to prober.probe(host, clients) } }
             }.awaitAll().toMap(into)
         }
+
+    /** .onion ist nur über Tor erreichbar (erkennbar daran, dass nicht lokal aufgelöst wird). */
+    private fun probeable(c: DomainCandidate, clients: NetworkClients) = !c.isOnion || !clients.resolvesLocally
 
     companion object {
         private const val PARALLEL_PROBES = 4

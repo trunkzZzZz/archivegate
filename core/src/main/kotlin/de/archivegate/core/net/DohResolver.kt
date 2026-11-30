@@ -26,6 +26,12 @@ interface NetworkClients {
     val systemDns: Dns
     /** Der DNS-Pfad, den [http] nutzt. */
     val secureDns: Dns
+
+    /**
+     * false bei Tor: Namen löst der Exit-Knoten auf. Lokale DNS-Abfragen wären dann nicht
+     * nur bedeutungslos, sondern ein Leak am Tunnel vorbei – der Prober lässt sie weg.
+     */
+    val resolvesLocally: Boolean get() = true
 }
 
 object DohClientFactory {
