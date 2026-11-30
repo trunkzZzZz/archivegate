@@ -1,0 +1,133 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 1,
+    "identityHash": "a11464303ceec126da5e0b379460a79c",
+    "entities": [
+      {
+        "tableName": "domains",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`host` TEXT NOT NULL, `url` TEXT NOT NULL, `trust` TEXT NOT NULL, `status` TEXT NOT NULL, `sources` TEXT NOT NULL, `sourceDetails` TEXT NOT NULL, `carriedSources` TEXT NOT NULL, `fraudReportedBy` TEXT, `httpCode` INTEGER, `latencyMs` INTEGER, `tlsValid` INTEGER, `fingerprintScore` INTEGER, `fingerprintNotes` TEXT, `dnsBlock` TEXT, `pathBlock` TEXT, `blockEvidence` TEXT, `failure` TEXT, `lastCheckedAt` INTEGER, `firstSeenAt` INTEGER NOT NULL, `lastListedAt` INTEGER, PRIMARY KEY(`host`))",
+        "fields": [
+          {
+            "fieldPath": "host",
+            "columnName": "host",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "url",
+            "columnName": "url",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "trust",
+            "columnName": "trust",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "status",
+            "columnName": "status",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sources",
+            "columnName": "sources",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sourceDetails",
+            "columnName": "sourceDetails",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "carriedSources",
+            "columnName": "carriedSources",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "fraudReportedBy",
+            "columnName": "fraudReportedBy",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "httpCode",
+            "columnName": "httpCode",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "latencyMs",
+            "columnName": "latencyMs",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "tlsValid",
+            "columnName": "tlsValid",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "fingerprintScore",
+            "columnName": "fingerprintScore",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "fingerprintNotes",
+            "columnName": "fingerprintNotes",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "dnsBlock",
+            "columnName": "dnsBlock",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "pathBlock",
+            "columnName": "pathBlock",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "blockEvidence",
+            "columnName": "blockEvidence",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "failure",
+            "columnName": "failure",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "lastCheckedAt",
+            "columnName": "lastCheckedAt",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "firstSeenAt",
+            "columnName": "firstSeenAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lastListedAt",
+            "columnName": "lastListedAt",
+            "affinity": "INTEGER"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "host"
+          ]
+        }
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'a11464303ceec126da5e0b379460a79c')"
+    ]
+  }
+}

@@ -1,0 +1,80 @@
+package de.archivegate.data.settings
+
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import de.archivegate.core.net.DohResolver
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.map
+import java.io.IOException
+import javax.inject.Inject
+import javax.inject.Singleton
+
+data class AppSettings(
+    val dohResolver: DohResolver = DohResolver.CLOUDFLARE,
+    val customDohUrl: String = "",
+    val refreshIntervalHours: Int = DEFAULT_REFRESH_HOURS,
+    val preferredHost: String? = null,
+    /** true = Nutzer hat bewusst gewählt; dann nur bei Betrug automatisch wechseln. */
+    val preferredIsManual: Boolean = false,
+    val onionSeed: String = "",
+    val lastRefreshAt: Long? = null,
+) {
+    companion object {
+        const val DEFAULT_REFRESH_HOURS = 24
+        /** WorkManager erlaubt periodische Arbeit erst ab 15 Minuten; 1 h ist ein sinnvolles Minimum. */
+        val REFRESH_HOUR_OPTIONS = listOf(6, 12, 24, 48, 168)
+    }
+}
+
+@Singleton
+class SettingsRepository @Inject constructor(
+    private val dataStore: DataStore<Preferences>,
+) {
+    val settings: Flow<AppSettings> = dataStore.data
+        .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
+        .map { p ->
+            AppSettings(
+                dohResolver = p[Keys.DOH_RESOLVER]?.let { runCatching { DohResolver.valueOf(it) }.getOrNull() }
+                    ?: DohResolver.CLOUDFLARE,
+                customDohUrl = p[Keys.CUSTOM_DOH_URL].orEmpty(),
+                refreshIntervalHours = p[Keys.REFRESH_HOURS] ?: AppSettings.DEFAULT_REFRESH_HOURS,
+                preferredHost = p[Keys.PREFERRED_HOST],
+                preferredIsManual = p[Keys.PREFERRED_MANUAL] ?: false,
+                onionSeed = p[Keys.ONION_SEED].orEmpty(),
+                lastRefreshAt = p[Keys.LAST_REFRESH],
+            )
+        }
+
+    suspend fun setPreferredHost(host: String?, manual: Boolean) = dataStore.edit { p ->
+        if (host == null) p.remove(Keys.PREFERRED_HOST) else p[Keys.PREFERRED_HOST] = host
+        p[Keys.PREFERRED_MANUAL] = manual && host != null
+    }
+
+    suspend fun setDohResolver(resolver: DohResolver, customUrl: String = "") = dataStore.edit { p ->
+        p[Keys.DOH_RESOLVER] = resolver.name
+        p[Keys.CUSTOM_DOH_URL] = customUrl.trim()
+    }
+
+    suspend fun setRefreshIntervalHours(hours: Int) = dataStore.edit { it[Keys.REFRESH_HOURS] = hours.coerceAtLeast(1) }
+
+    suspend fun setOnionSeed(seed: String) = dataStore.edit { it[Keys.ONION_SEED] = seed.trim() }
+
+    suspend fun setLastRefresh(at: Long) = dataStore.edit { it[Keys.LAST_REFRESH] = at }
+
+    private object Keys {
+        val DOH_RESOLVER = stringPreferencesKey("doh_resolver")
+        val CUSTOM_DOH_URL = stringPreferencesKey("custom_doh_url")
+        val REFRESH_HOURS = intPreferencesKey("refresh_hours")
+        val PREFERRED_HOST = stringPreferencesKey("preferred_host")
+        val PREFERRED_MANUAL = booleanPreferencesKey("preferred_manual")
+        val ONION_SEED = stringPreferencesKey("onion_seed")
+        val LAST_REFRESH = longPreferencesKey("last_refresh")
+    }
+}

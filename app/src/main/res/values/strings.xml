@@ -1,3 +1,40 @@
 <resources>
-    <string name="app_name">Anna\'s Shelf</string>
+    <string name="app_name">ArchiveGate</string>
+
+    <!-- Domains -->
+    <string name="domains_title">Domains</string>
+    <string name="domains_last_refresh">Zuletzt geprüft: %1$s</string>
+    <string name="domains_never_refreshed">Noch nicht geprüft</string>
+    <string name="domains_refresh">Aktualisieren</string>
+    <string name="domains_empty">Noch keine Domains bekannt.\nZum Aktualisieren nach unten ziehen.</string>
+    <string name="domains_rule_hint">Eine Domain gilt nur als bestätigt, wenn mindestens zwei unabhängige Quellen sie nennen.</string>
+    <string name="domains_section_fraud">Als Betrug gemeldet – nicht verwenden</string>
+    <string name="domains_preferred">Bevorzugt</string>
+    <string name="domains_sources">Quellen: %1$s</string>
+    <string name="domains_no_sources">keine aktuelle Quelle</string>
+    <string name="domains_latency">%1$d ms</string>
+    <string name="domains_dns_block_bypassed">DNS-Sperre des Providers erkannt – per DoH umgangen</string>
+    <string name="domains_fraud_by">Gemeldet von der offiziellen Spiegelliste auf %1$s</string>
+    <string name="domains_carried">Letzter Stand übernommen (Quelle diesmal nicht erreichbar): %1$s</string>
+
+    <string name="unconfirmed_dialog_title">Unbestätigte Domain</string>
+    <string name="unconfirmed_dialog_text">%1$s wird von weniger als zwei unabhängigen Quellen genannt. Es könnte sich um einen Phishing-Mirror handeln, der Spenden oder Zugangsdaten abgreift.</string>
+    <string name="unconfirmed_dialog_confirm">Trotzdem verwenden</string>
+    <string name="cancel">Abbrechen</string>
+
+    <!-- Status -->
+    <string name="status_online">online</string>
+    <string name="status_slow">langsam</string>
+    <string name="status_blocked">gesperrt</string>
+    <string name="status_offline">offline</string>
+    <string name="status_suspicious">verdächtig</string>
+    <string name="status_unconfirmed">unbestätigt</string>
+    <string name="status_fraudulent">Betrug</string>
+    <string name="status_tor_only">nur Tor</string>
+    <string name="status_unknown">ungeprüft</string>
+
+    <!-- Refresh -->
+    <string name="refresh_ok">%1$d Domains geprüft, %2$d bestätigt</string>
+    <string name="refresh_partial">%1$d Domains geprüft – Quellen nicht erreichbar: %2$s</string>
+    <string name="refresh_failed">Aktualisierung fehlgeschlagen: %1$s</string>
 </resources>

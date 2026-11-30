@@ -1,0 +1,34 @@
+{
+  "entities": {
+    "Q115288326": {
+      "type": "item",
+      "id": "Q115288326",
+      "claims": {
+        "P856": [
+          {
+            "mainsnak": { "snaktype": "value", "property": "P856", "datavalue": { "value": "https://annas-archive.example/", "type": "string" } },
+            "rank": "preferred",
+            "qualifiers": { "P407": [], "P580": [] }
+          },
+          {
+            "mainsnak": { "snaktype": "value", "property": "P856", "datavalue": { "value": "https://www.Annas-Archive.mirror-b.example", "type": "string" } },
+            "rank": "normal"
+          },
+          {
+            "mainsnak": { "snaktype": "value", "property": "P856", "datavalue": { "value": "https://annas-archive.old.example/", "type": "string" } },
+            "rank": "normal",
+            "qualifiers": { "P582": [ { "snaktype": "value" } ] }
+          },
+          {
+            "mainsnak": { "snaktype": "value", "property": "P856", "datavalue": { "value": "https://annas-archive.vandal.example/", "type": "string" } },
+            "rank": "deprecated"
+          },
+          {
+            "mainsnak": { "snaktype": "somevalue", "property": "P856" },
+            "rank": "normal"
+          }
+        ]
+      }
+    }
+  }
+}

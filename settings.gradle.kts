@@ -19,9 +19,13 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        // GeckoView wird ausschließlich über Mozillas eigenes Repository verteilt.
+        maven("https://maven.mozilla.org/maven2/") {
+            content { includeGroup("org.mozilla.geckoview") }
+        }
     }
 }
 
-rootProject.name = "Anna\'s Shelf"
+rootProject.name = "ArchiveGate"
 include(":app")
- 
+include(":core")
