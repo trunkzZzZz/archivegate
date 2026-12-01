@@ -240,7 +240,7 @@ eigene Website zur Verfügung, genügt auch eine öffentliche Repository-Seite.
 **Auf einem echten Gerät getestet** (Xiaomi, Android 16, arm64):
 - **Netzwerk:**
   - DoH
-  - Tor ohne Bridges und mit obfs4, inklusive Wechsel zur Laufzeit
+  - Tor ohne Bridges, mit obfs4 und mit Snowflake, inklusive Wechsel zur Laufzeit
   - Kill-Switch, auch für uBO-Updates
   - automatischer Wechsel bei DNS-Sperre
   - WebRTC-Sperre
@@ -249,7 +249,7 @@ eigene Website zur Verfügung, genügt auch eine öffentliche Repository-Seite.
   - Downloads, Lesezeichen, Tabs
 - **Release-Build:** mit R8, signiert.
 
-Noch nicht auf dem Gerät getestet: WireGuard (braucht ein echtes Profil) und Snowflake.
+Noch nicht auf dem Gerät getestet: WireGuard (braucht ein echtes Profil).
 
 ---
 
