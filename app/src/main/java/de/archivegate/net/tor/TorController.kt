@@ -9,6 +9,7 @@ import android.util.Log
 import dagger.hilt.android.qualifiers.ApplicationContext
 import de.archivegate.core.net.BootstrapStatus
 import de.archivegate.core.net.BridgeLine
+import de.archivegate.core.net.TorConfCommand
 import de.archivegate.core.net.TorrcBuilder
 import de.archivegate.data.settings.SettingsRepository
 import kotlinx.coroutines.CancellationException
@@ -135,8 +136,12 @@ class TorController @Inject constructor(
         withContext(Dispatchers.IO) {
             val ctl = svc.torControlConnection ?: error("Tor-Steuerverbindung nicht verfügbar")
             ctl.setConf("DisableNetwork", "1")
-            ctl.resetConf(TorrcBuilder.BRIDGE_KEYS)
-            ctl.setConf(TorrcBuilder.bridgeConf(lines, ports))
+            TorrcBuilder.reconfigureCommands(lines, ports).forEach { cmd ->
+                when (cmd) {
+                    is TorConfCommand.Set -> ctl.setConf(cmd.lines)
+                    is TorConfCommand.Reset -> ctl.resetConf(cmd.keys)
+                }
+            }
             ctl.setConf("DisableNetwork", "0")
         }
 

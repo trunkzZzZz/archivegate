@@ -121,8 +121,23 @@ class TorConfigTest {
     }
 
     @Test
+    fun `SETCONF mit vanilla-Bridge leert Transport-Plugins`() {
+        val vanilla = "192.0.2.1:443 0000000000000000000000000000000000000000"
+        val cmds = TorrcBuilder.reconfigureCommands(listOf(BridgeLine.parse(vanilla)!!), emptyMap())
+        assertEquals(
+            listOf(TorConfCommand.Set(listOf("UseBridges 1", "Bridge $vanilla")), TorConfCommand.Reset(listOf("ClientTransportPlugin"))),
+            cmds,
+        )
+    }
+
+    @Test
     fun `torrc ohne Bridges nutzt Tor direkt`() {
         assertEquals(listOf("UseBridges 0"), TorrcBuilder.bridgeConf(emptyList(), emptyMap()))
+        // Laufzeit-Umschaltung auf "keine Bridges": erst UseBridges 0, dann Listen leeren.
+        assertEquals(
+            listOf(TorConfCommand.Set(listOf("UseBridges 0")), TorConfCommand.Reset(listOf("Bridge", "ClientTransportPlugin"))),
+            TorrcBuilder.reconfigureCommands(emptyList(), emptyMap()),
+        )
         val torrc = TorrcBuilder.build(emptyList(), emptyMap())
         assertTrue(!torrc.contains("UseBridges"))
         assertTrue(torrc.contains("ClientOnly 1"))

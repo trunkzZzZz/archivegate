@@ -76,14 +76,35 @@ object TorrcBuilder {
         }
     }
 
-    /** Schlüssel, die beim Umkonfigurieren erst zurückgesetzt werden (Listen würden sonst angehängt). */
-    val BRIDGE_KEYS = listOf("Bridge", "ClientTransportPlugin")
+    /**
+     * Befehlsfolge für den Bridge-Wechsel zur Laufzeit. Tor prüft jeden Befehl für sich, daher
+     * muss jeder Zwischenzustand gültig sein (Bridges leeren, solange `UseBridges 1` gilt,
+     * lehnt Tor ab). Ein `SETCONF` mit Listen-Schlüsseln ersetzt die ganze Liste.
+     */
+    fun reconfigureCommands(bridges: List<BridgeLine>, transportPorts: Map<String, Int>): List<TorConfCommand> {
+        val conf = bridgeConf(bridges, transportPorts)
+        if (conf == listOf("UseBridges 0")) {
+            return listOf(TorConfCommand.Set(conf), TorConfCommand.Reset(listOf("Bridge", "ClientTransportPlugin")))
+        }
+        return buildList {
+            add(TorConfCommand.Set(conf))
+            // Nur vanilla-Bridges: alte Transport-Plugins werden nicht mehr gebraucht.
+            if (conf.none { it.startsWith("ClientTransportPlugin ") }) add(TorConfCommand.Reset(listOf("ClientTransportPlugin")))
+        }
+    }
 
     /** Transport-Name, wie IPtProxy ihn erwartet. */
     fun iptTransport(transport: String): String = when (transport) {
         "meek", "meek-azure" -> "meek_lite"
         else -> transport
     }
+}
+
+sealed interface TorConfCommand {
+    /** `SETCONF` mit `Schlüssel Wert`-Zeilen. */
+    data class Set(val lines: List<String>) : TorConfCommand
+    /** `RESETCONF` – Schlüssel auf den Standard (leere Liste) zurück. */
+    data class Reset(val keys: List<String>) : TorConfCommand
 }
 
 /** Fortschritt aus `GETINFO status/bootstrap-phase`, z. B. `NOTICE BOOTSTRAP PROGRESS=45 TAG=... SUMMARY="..."`. */
