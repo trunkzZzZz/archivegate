@@ -19,6 +19,8 @@ data class TabState(
     /** null = unbekannt/keine Seite, true = TLS gültig, false = unverschlüsselt/fehlerhaft. */
     val isSecure: Boolean? = null,
     val lastError: LoadError? = null,
+    /** Von uBlock Origin auf dieser Seite blockierte Anfragen (Badge-Text der Erweiterung). */
+    val blockedCount: String = "",
 )
 
 class BrowserTab(

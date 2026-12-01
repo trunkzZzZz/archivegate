@@ -5,6 +5,7 @@ import android.util.Log
 import androidx.annotation.MainThread
 import de.archivegate.core.block.BlockSignatures
 import de.archivegate.core.browser.AddressInput
+import de.archivegate.core.browser.NavigationGuard
 import de.archivegate.core.net.FailureKind
 import de.archivegate.core.net.FallbackDecision
 import de.archivegate.core.net.NetworkTier
@@ -47,6 +48,8 @@ import javax.inject.Singleton
 class TabManager @Inject constructor(
     private val runtimeProvider: GeckoRuntimeProvider,
     private val gate: GateExtension,
+    private val blocker: BlockerExtension,
+    private val blocks: NavigationBlocks,
     private val prompts: PromptController,
     private val downloads: DownloadController,
     private val settings: SettingsRepository,
@@ -83,6 +86,8 @@ class TabManager @Inject constructor(
             runtime.storageController.clearData(StorageController.ClearFlags.ALL)
         }
         gate.install() // Die Route setzt ausschließlich der NetworkController.
+        blocker.newTabHandler = ::extensionTab
+        blocker.install()
         val confirmed = withTimeoutOrNull(ROUTE_TIMEOUT_MS) { gate.appliedRoute.first { it != null } }
         if (confirmed == null) Log.w(TAG, "Gate-Erweiterung hat die Route nicht bestätigt – Anfragen bleiben blockiert")
         prepared = true
@@ -145,13 +150,34 @@ class TabManager @Inject constructor(
         return tab
     }
 
+    /**
+     * Tab für uBlock Origin (Dashboard, Links aus dem Popup). Ohne [url] bleibt die Session
+     * ungeöffnet – Gecko öffnet sie bei `tabs.create` selbst und lädt die Adresse.
+     */
+    @MainThread
+    private fun extensionTab(url: String?): GeckoSession {
+        val private = privateMode.value
+        val id = nextId++
+        val session = createSession(id, private)
+        if (url != null) session.open(runtimeProvider.get())
+        addTab(BrowserTab(id, session, private), select = true)
+        url?.let(session::loadUri)
+        return session
+    }
+
     private fun currentTab(): BrowserTab? = _activeId.value?.let { id -> _tabs.value.firstOrNull { it.id == id } }
 
     @MainThread
     fun select(id: Long) {
         if (_tabs.value.any { it.id == id }) {
             _activeId.value = id
-            _tabs.value.forEach { it.session.value.setActive(it.id == id) }
+            val extensions = runtimeProvider.get().webExtensionController
+            _tabs.value.forEach {
+                val active = it.id == id
+                it.session.value.setActive(active)
+                // uBO-Popup bezieht sich auf den "aktiven Tab" der WebExtension-API.
+                extensions.setTabActive(it.session.value, active)
+            }
         }
     }
 
@@ -194,6 +220,7 @@ class TabManager @Inject constructor(
         session.progressDelegate = progressDelegate(tabId)
         session.contentDelegate = contentDelegate(tabId)
         session.promptDelegate = prompts.delegateFor(tabId)
+        blocker.attach(session) { badge -> tab(tabId)?.update { it.copy(blockedCount = badge) } }
         return session
     }
 
@@ -243,7 +270,21 @@ class TabManager @Inject constructor(
                 reportLoadFailure(tabId, origin, FailureKind.BLOCK_PAGE)
                 return GeckoResult.fromValue(AllowOrDeny.DENY)
             }
-            return GeckoResult.fromValue(if (allowed) AllowOrDeny.ALLOW else AllowOrDeny.DENY)
+            if (!allowed) return GeckoResult.fromValue(AllowOrDeny.DENY)
+            // Redirect-Blocker: Skript-/Meta-Umleitungen auf fremde Websites ohne Nutzergeste.
+            val guard = NavigationGuard.decide(
+                currentUrl = tab(tabId)?.state?.value?.url,
+                targetUrl = request.uri,
+                hasUserGesture = request.hasUserGesture,
+                isRedirect = request.isRedirect,
+                isDirectNavigation = request.isDirectNavigation,
+            )
+            if (guard is NavigationGuard.Decision.Block) {
+                Log.i(TAG, "Weiterleitung blockiert: ${guard.targetHost}")
+                blocks.report(BlockedNavigation(request.uri, guard.targetHost, BlockedNavigation.Kind.REDIRECT))
+                return GeckoResult.fromValue(AllowOrDeny.DENY)
+            }
+            return GeckoResult.fromValue(AllowOrDeny.ALLOW)
         }
 
         override fun onNewSession(session: GeckoSession, uri: String): GeckoResult<GeckoSession> {

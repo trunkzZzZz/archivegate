@@ -1,4 +1,7 @@
+import java.net.URI
+import java.security.MessageDigest
 import java.util.Properties
+import java.util.zip.ZipFile
 
 plugins {
     alias(libs.plugins.android.application)
@@ -65,6 +68,11 @@ android {
     testOptions {
         unitTests.isReturnDefaultValues = true
     }
+    androidResources {
+        // Standardmuster ohne "<dir>_*": WebExtensions brauchen ihren Ordner "_locales"
+        // (ohne ihn gilt uBlock Origin als ungültig und wird nicht geladen).
+        ignoreAssetsPattern = "!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~"
+    }
     packaging {
         // GeckoView-.so komprimiert ablegen: ~60 % kleinere APK für Sideload/Download.
         // Preis: Android entpackt die Libs bei der Installation (mehr Speicher, minimal längere Installation).
@@ -74,6 +82,107 @@ android {
 
 room {
     schemaDirectory("$projectDir/schemas")
+}
+
+// --- uBlock Origin (GPL-3.0) als eingebaute Erweiterung ---------------------------------
+// Offizielles Release von github.com/gorhill/uBlock, Version und SHA-256 gepinnt. Der uBO-Code
+// bleibt unverändert; gepatcht wird nur die Listen-Registry (assets/assets.json), siehe unten.
+val ublockVersion = "1.77.4"
+val ublockSha256 = "5ffd52b863d5a02a639423e90252f7a7f8866c5599e360970f4d1f69dfc4b74a"
+
+abstract class PrepareUblockTask : DefaultTask() {
+    @get:Input abstract val version: Property<String>
+    @get:Input abstract val sha256: Property<String>
+    @get:InputFile abstract val customFilters: RegularFileProperty
+    @get:Internal abstract val cacheDir: DirectoryProperty
+    @get:OutputDirectory abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun run() {
+        val xpi = fetchVerified()
+        val target = outputDir.get().asFile.resolve("extensions/ublock")
+        target.deleteRecursively()
+        unzip(xpi, target)
+        patchRegistry(target.resolve("assets/assets.json"))
+        customFilters.get().asFile.copyTo(target.resolve(CUSTOM_PATH), overwrite = true)
+    }
+
+    private fun fetchVerified(): File {
+        val name = "uBlock0_${version.get()}.firefox.signed.xpi"
+        val file = cacheDir.get().asFile.apply { mkdirs() }.resolve(name)
+        if (file.isFile && sha(file) == sha256.get()) return file
+        val url = "https://github.com/gorhill/uBlock/releases/download/${version.get()}/$name"
+        logger.lifecycle("Lade uBlock Origin ${version.get()} …")
+        val tmp = File(file.path + ".part")
+        URI(url).toURL().openStream().use { input -> tmp.outputStream().use { input.copyTo(it) } }
+        val actual = sha(tmp)
+        if (actual != sha256.get()) {
+            tmp.delete()
+            throw GradleException("uBlock-Origin-Download: SHA-256 stimmt nicht ($actual) – Abbruch")
+        }
+        tmp.renameTo(file)
+        return file
+    }
+
+    private fun unzip(zip: File, target: File) {
+        val root = target.canonicalFile
+        ZipFile(zip).use { z ->
+            z.entries().asSequence().filterNot { it.name.startsWith("META-INF/") }.forEach { e ->
+                val out = File(root, e.name).canonicalFile
+                // Zip-Slip-Schutz: nichts außerhalb des Zielordners schreiben.
+                require(out.path.startsWith(root.path + File.separator)) { "Unzulässiger Pfad im Archiv: ${e.name}" }
+                if (e.isDirectory) out.mkdirs()
+                else {
+                    out.parentFile.mkdirs()
+                    z.getInputStream(e).use { input -> out.outputStream().use { input.copyTo(it) } }
+                }
+            }
+        }
+    }
+
+    /**
+     * - EasyList Germany immer aktiv (uBO aktiviert sie sonst nur bei deutscher Browsersprache).
+     * - Eigene Liste gegen Fake-Download-Buttons, standardmäßig aktiv, nur lokal.
+     * - Registry nicht aus dem Netz ersetzen – sonst fiele die eigene Liste wieder heraus.
+     *   Die Filterlisten selbst aktualisiert uBO weiterhin aus dem Netz.
+     */
+    @Suppress("UNCHECKED_CAST")
+    private fun patchRegistry(file: File) {
+        val registry = groovy.json.JsonSlurper().parse(file) as MutableMap<String, Any?>
+        (registry.getValue("assets.json") as MutableMap<String, Any?>).apply {
+            put("contentURL", listOf("assets/assets.json"))
+            remove("cdnURLs")
+        }
+        (registry["DEU-0"] as? MutableMap<String, Any?> ?: throw GradleException("EasyList Germany (DEU-0) fehlt in uBO"))
+            .put("off", false)
+        registry["archivegate-0"] = linkedMapOf(
+            "content" to "filters",
+            "group" to "ads",
+            "title" to "ArchiveGate – Fake-Download-Buttons",
+            "contentURL" to listOf(CUSTOM_PATH),
+        )
+        file.writeText(groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(registry)))
+    }
+
+    private fun sha(f: File): String = MessageDigest.getInstance("SHA-256")
+        .digest(f.readBytes()).joinToString("") { "%02x".format(it) }
+
+    private companion object {
+        const val CUSTOM_PATH = "assets/archivegate/fake-download-buttons.txt"
+    }
+}
+
+val prepareUblock = tasks.register<PrepareUblockTask>("prepareUblock") {
+    version.set(ublockVersion)
+    sha256.set(ublockSha256)
+    customFilters.set(layout.projectDirectory.file("blocker/fake-download-buttons.txt"))
+    cacheDir.set(File(gradle.gradleUserHomeDir, "caches/archivegate-ublock"))
+}
+
+androidComponents {
+    onVariants { variant ->
+        variant.sources.assets?.addGeneratedSourceDirectory(prepareUblock, PrepareUblockTask::outputDir)
+    }
 }
 
 dependencies {

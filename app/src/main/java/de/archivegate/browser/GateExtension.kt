@@ -90,6 +90,7 @@ class GateExtension @Inject constructor(
                 "routeApplied" -> GateEvent.RouteApplied(json.optString("route")).also { _applied.value = it.route }
                 "blocked" -> GateEvent.Blocked(json.optString("url"), json.optString("reason"))
                 "proxyError" -> GateEvent.ProxyError(json.optString("message"))
+                "webrtc" -> null.also { Log.i(TAG, "WebRTC gesperrt: ${json.optString("result")}") }
                 else -> null
             }
             event?.let { Log.d(TAG, it.toString()); _events.tryEmit(it) }

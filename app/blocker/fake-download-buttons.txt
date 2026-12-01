@@ -1,0 +1,41 @@
+! Title: ArchiveGate – Fake-Download-Buttons
+! Description: Blendet "Download"-Buttons aus, die in Wahrheit zu Popunder-/Werbenetzen führen,
+!   und blockiert deren Pop-ups. Ergänzt EasyList: Dort wird oft nur das Ziel blockiert,
+!   der Köder-Button bleibt sichtbar und klickbar.
+! Expires: never (wird mit der App aktualisiert)
+! License: GPL-3.0 (wie uBlock Origin)
+!
+! Konservativ: nur Links auf bekannte Popunder-/Werbenetze. Keine Text-Heuristiken – echte
+! Download-Links (z. B. "Fast Download" bei Anna's Archive) dürfen nie verschwinden.
+
+! --- Köder-Links ausblenden (überall) ---
+##a[href*="popads.net"]
+##a[href*="popcash.net"]
+##a[href*="exoclick.com"]
+##a[href*="juicyads.com"]
+##a[href*="clickadu.com"]
+##a[href*="hilltopads.net"]
+##a[href*="adcash.com"]
+##a[href*="propellerads.com"]
+##a[href*="onclickads.net"]
+##a[href*="adsterra.com"]
+##a[href*="ad-maven.com"]
+##a[href*="galaksion.com"]
+##a[href*="monetag.com"]
+##a[href*="trafficstars.com"]
+
+! --- Pop-ups/Popunder dieser Netze verhindern ---
+||popads.net^$popup,third-party
+||popcash.net^$popup,third-party
+||exoclick.com^$popup,third-party
+||juicyads.com^$popup,third-party
+||clickadu.com^$popup,third-party
+||hilltopads.net^$popup,third-party
+||adcash.com^$popup,third-party
+||propellerads.com^$popup,third-party
+||onclickads.net^$popup,third-party
+||adsterra.com^$popup,third-party
+||ad-maven.com^$popup,third-party
+||galaksion.com^$popup,third-party
+||monetag.com^$popup,third-party
+||trafficstars.com^$popup,third-party

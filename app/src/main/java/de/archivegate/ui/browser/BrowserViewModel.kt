@@ -3,7 +3,10 @@ package de.archivegate.ui.browser
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import de.archivegate.browser.BlockedNavigation
+import de.archivegate.browser.BlockerExtension
 import de.archivegate.browser.BrowserTab
+import de.archivegate.browser.NavigationBlocks
 import de.archivegate.browser.PagePrompt
 import de.archivegate.browser.PromptController
 import de.archivegate.browser.TabManager
@@ -19,6 +22,7 @@ import de.archivegate.data.db.BookmarkDao
 import de.archivegate.data.db.BookmarkEntity
 import de.archivegate.data.settings.SettingsRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -29,6 +33,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import org.mozilla.geckoview.GeckoSession
 import javax.inject.Inject
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -39,8 +44,27 @@ class BrowserViewModel @Inject constructor(
     private val domains: DomainRepository,
     network: NetworkController,
     prompts: PromptController,
-    settings: SettingsRepository,
+    private val settings: SettingsRepository,
+    private val blocker: BlockerExtension,
+    blocks: NavigationBlocks,
 ) : ViewModel() {
+
+    // --- Werbeblocker (uBlock Origin) ---
+    val blockerEnabled: StateFlow<Boolean> = settings.settings.map { it.blockerEnabled }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, true)
+    val blockerPopup: StateFlow<GeckoSession?> = blocker.popup
+    val blockedNavigations: SharedFlow<BlockedNavigation> = blocks.events
+
+    fun openBlockerPopup() = blocker.openPopup()
+    fun closeBlockerPopup() = blocker.closePopup()
+    fun openBlockerDashboard() = blocker.openDashboard()
+    fun setBlockerEnabled(enabled: Boolean) {
+        viewModelScope.launch { settings.setBlockerEnabled(enabled) }
+    }
+
+    /** Vom Redirect-/Pop-up-Blocker verhindertes Ziel bewusst öffnen (direkte Navigation). */
+    fun openBlocked(nav: BlockedNavigation) =
+        tabs.launchOpen(nav.url, newTab = nav.kind == BlockedNavigation.Kind.POPUP)
 
     val activeTab: StateFlow<BrowserTab?> = tabs.activeTab
     val allTabs: StateFlow<List<BrowserTab>> = tabs.tabs

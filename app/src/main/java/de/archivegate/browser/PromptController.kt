@@ -37,7 +37,9 @@ data class ChoiceOption(val id: String, val label: String, val selected: Boolean
  * Pop-up-Ausnahmen – nichts davon braucht man für Anna's Archive, alles wäre Angriffsfläche.
  */
 @Singleton
-class PromptController @Inject constructor() {
+class PromptController @Inject constructor(
+    private val blocks: NavigationBlocks,
+) {
 
     private val _current = MutableStateFlow<PagePrompt?>(null)
     val current: StateFlow<PagePrompt?> = _current.asStateFlow()
@@ -89,8 +91,14 @@ class PromptController @Inject constructor() {
                 }
             }
 
-        override fun onPopupPrompt(session: GeckoSession, prompt: PromptDelegate.PopupPrompt): GeckoResult<PromptResponse> =
-            GeckoResult.fromValue(prompt.confirm(AllowOrDeny.DENY))
+        // Gecko fragt nur bei Pop-ups OHNE Nutzergeste – immer ablehnen, Nutzer kann es per Snackbar öffnen.
+        override fun onPopupPrompt(session: GeckoSession, prompt: PromptDelegate.PopupPrompt): GeckoResult<PromptResponse> {
+            prompt.targetUri?.let { url ->
+                val host = runCatching { java.net.URI(url).host }.getOrNull()
+                if (host != null) blocks.report(BlockedNavigation(url, host, BlockedNavigation.Kind.POPUP))
+            }
+            return GeckoResult.fromValue(prompt.confirm(AllowOrDeny.DENY))
+        }
     }
 
     /** Alle offenen Dialoge eines Tabs verwerfen (z. B. beim Schließen). */

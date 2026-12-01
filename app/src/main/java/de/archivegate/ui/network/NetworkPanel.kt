@@ -9,6 +9,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -50,6 +51,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
@@ -138,7 +140,12 @@ class NetworkViewModel @Inject constructor(
 
 /** Kompakte Statuszeile unter der Adresszeile; Tippen öffnet das Netzwerk-Panel. */
 @Composable
-fun NetworkStatusBar(state: NetworkState, onClick: () -> Unit) {
+fun NetworkStatusBar(
+    state: NetworkState,
+    onClick: () -> Unit,
+    /** Rechts in der Zeile, z. B. der Blocker-Zähler (eigener Klick-Bereich). */
+    trailing: @Composable RowScope.() -> Unit = {},
+) {
     val colors = LocalStatusColors.current
     val (icon, color, text) = when {
         state.killSwitchActive && state.status == NetStatus.FAILED ->
@@ -151,15 +158,20 @@ fun NetworkStatusBar(state: NetworkState, onClick: () -> Unit) {
     }
     Surface(color = color.copy(alpha = 0.12f), modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)) {
         Column {
-            Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp).heightIn(min = 26.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Icon(icon, null, tint = color, modifier = Modifier.size(14.dp))
                 Text(
                     text,
                     color = color,
                     style = MaterialTheme.typography.labelMedium,
                     maxLines = 1,
-                    modifier = Modifier.padding(start = 6.dp),
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(start = 6.dp).weight(1f),
                 )
+                trailing()
             }
             if (state.status == NetStatus.CONNECTING && state.progress != null) {
                 LinearProgressIndicator(

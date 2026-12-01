@@ -21,6 +21,15 @@
     <string name="unconfirmed_dialog_text">%1$s wird von weniger als zwei unabhängigen Quellen genannt. Es könnte sich um einen Phishing-Mirror handeln, der Spenden oder Zugangsdaten abgreift.</string>
     <string name="unconfirmed_dialog_confirm">Trotzdem verwenden</string>
     <string name="cancel">Abbrechen</string>
+    <string name="close">Schließen</string>
+
+    <!-- Werbeblocker (Modul 4) -->
+    <string name="blocker_chip_off">aus</string>
+    <string name="blocker_menu_toggle">Werbeblocker</string>
+    <string name="blocker_menu_settings">Filterlisten &amp; Ausnahmen</string>
+    <string name="blocker_redirect_blocked">Weiterleitung zu %1$s blockiert</string>
+    <string name="blocker_popup_blocked">Pop-up von %1$s blockiert</string>
+    <string name="blocker_open_anyway">Öffnen</string>
 
     <!-- Status -->
     <string name="status_online">online</string>

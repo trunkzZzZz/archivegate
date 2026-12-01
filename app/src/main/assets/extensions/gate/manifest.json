@@ -1,13 +1,14 @@
 {
   "manifest_version": 2,
   "name": "ArchiveGate Gate",
-  "version": "1.0",
+  "version": "1.2",
   "description": "Interne Erweiterung: Proxy-Routing und Kill-Switch für ArchiveGate.",
   "browser_specific_settings": {
     "gecko": { "id": "gate@archivegate.de" }
   },
   "permissions": [
     "proxy",
+    "privacy",
     "webRequest",
     "webRequestBlocking",
     "nativeMessaging",

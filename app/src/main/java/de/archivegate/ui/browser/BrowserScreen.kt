@@ -3,6 +3,15 @@ package de.archivegate.ui.browser
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.material3.Switch
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Tune
+import de.archivegate.browser.BlockedNavigation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -88,6 +97,8 @@ import org.mozilla.geckoview.GeckoView
 fun BrowserScreen(
     onShowDomains: () -> Unit,
     onMessage: (String) -> Unit,
+    /** Snackbar mit Aktion: (Text, Aktions-Label, Aktion). */
+    onAction: (String, String, () -> Unit) -> Unit,
     viewModel: BrowserViewModel = hiltViewModel(),
 ) {
     val tab by viewModel.activeTab.collectAsStateWithLifecycle()
@@ -104,6 +115,19 @@ fun BrowserScreen(
     var showTabs by remember { mutableStateOf(false) }
     var showNetwork by remember { mutableStateOf(false) }
     val closedAllMessage = stringResource(R.string.browser_closed_all)
+    val blockerEnabled by viewModel.blockerEnabled.collectAsStateWithLifecycle()
+    val blockerPopup by viewModel.blockerPopup.collectAsStateWithLifecycle()
+
+    val context = LocalContext.current
+    LaunchedEffect(Unit) {
+        viewModel.blockedNavigations.collect { nav ->
+            val text = when (nav.kind) {
+                BlockedNavigation.Kind.REDIRECT -> context.getString(R.string.blocker_redirect_blocked, nav.host)
+                BlockedNavigation.Kind.POPUP -> context.getString(R.string.blocker_popup_blocked, nav.host)
+            }
+            onAction(text, context.getString(R.string.blocker_open_anyway)) { viewModel.openBlocked(nav) }
+        }
+    }
 
     BackHandler(enabled = state.canGoBack) { viewModel.back() }
 
@@ -122,8 +146,17 @@ fun BrowserScreen(
             onShowTabs = { showTabs = true },
             onNewTab = viewModel::newTab,
             onCloseAll = { viewModel.closeAllAndClear(); onMessage(closedAllMessage) },
+            blockerEnabled = blockerEnabled,
+            onToggleBlocker = { viewModel.setBlockerEnabled(!blockerEnabled) },
+            onBlockerSettings = viewModel::openBlockerDashboard,
         )
-        NetworkStatusBar(network, onClick = { showNetwork = true })
+        NetworkStatusBar(network, onClick = { showNetwork = true }) {
+            BlockerChip(
+                count = state.blockedCount,
+                enabled = blockerEnabled,
+                onClick = viewModel::openBlockerPopup,
+            )
+        }
         Box(Modifier.fillMaxWidth().height(3.dp)) {
             if (state.isLoading) {
                 LinearProgressIndicator(
@@ -153,6 +186,7 @@ fun BrowserScreen(
     }
 
     if (showNetwork) NetworkPanel(onDismiss = { showNetwork = false })
+    blockerPopup?.let { BlockerPopupSheet(it, onDismiss = viewModel::closeBlockerPopup) }
 
     prompt?.let { PromptDialog(it) }
 }
@@ -189,6 +223,9 @@ private fun BrowserToolbar(
     onShowTabs: () -> Unit,
     onNewTab: () -> Unit,
     onCloseAll: () -> Unit,
+    blockerEnabled: Boolean,
+    onToggleBlocker: () -> Unit,
+    onBlockerSettings: () -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     Surface(color = MaterialTheme.colorScheme.surfaceContainer, tonalElevation = 2.dp) {
@@ -233,6 +270,19 @@ private fun BrowserToolbar(
                         text = { Text(stringResource(R.string.browser_new_tab)) },
                         leadingIcon = { Icon(Icons.Default.Add, null) },
                         onClick = { menuOpen = false; onNewTab() },
+                    )
+                    HorizontalDivider()
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.blocker_menu_toggle)) },
+                        leadingIcon = { Icon(Icons.Default.Shield, null) },
+                        trailingIcon = { Switch(checked = blockerEnabled, onCheckedChange = null) },
+                        onClick = { menuOpen = false; onToggleBlocker() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.blocker_menu_settings)) },
+                        leadingIcon = { Icon(Icons.Default.Tune, null) },
+                        enabled = blockerEnabled,
+                        onClick = { menuOpen = false; onBlockerSettings() },
                     )
                     HorizontalDivider()
                     DropdownMenuItem(
@@ -434,3 +484,43 @@ private fun BrowserHome(hasHome: Boolean, onShowDomains: () -> Unit, onNewTab: (
     }
 }
 
+
+/** Zähler blockierter Anfragen der aktuellen Seite; Tippen öffnet das uBO-Popup. */
+@Composable
+private fun BlockerChip(count: String, enabled: Boolean, onClick: () -> Unit) {
+    val colors = LocalStatusColors.current
+    val tint = if (enabled) colors.ok else colors.neutral
+    val label = when {
+        !enabled -> stringResource(R.string.blocker_chip_off)
+        count.isBlank() -> "0"
+        else -> count
+    }
+    Row(
+        Modifier
+            .clip(RoundedCornerShape(50))
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 3.dp)
+            .semantics { contentDescription = "Werbeblocker: $label" },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Default.Shield, null, tint = tint, modifier = Modifier.size(14.dp))
+        Text(label, color = tint, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(start = 4.dp))
+    }
+}
+
+/** uBO-Popup (Zähler, Website-Ausnahme, Pop-up-/Element-Schalter) als Bottom Sheet. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun BlockerPopupSheet(session: GeckoSession, onDismiss: () -> Unit) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        // Kein Wischen zum Schließen über der Webansicht – das Popup scrollt selbst.
+        sheetGesturesEnabled = false,
+    ) {
+        GeckoViewHost(session, Modifier.fillMaxWidth().height(520.dp))
+        TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End).padding(8.dp)) {
+            Text(stringResource(R.string.close))
+        }
+    }
+}

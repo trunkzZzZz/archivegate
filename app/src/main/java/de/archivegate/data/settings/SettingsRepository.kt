@@ -36,6 +36,8 @@ data class AppSettings(
     val networkTier: NetworkTier = NetworkTier.DOH,
     /** Bei erkannter Sperre automatisch zur nächsten Stufe wechseln. */
     val autoFallback: Boolean = true,
+    /** Werbe-/Trackerblocker (uBlock Origin) aktiv. */
+    val blockerEnabled: Boolean = true,
     val bridgeMode: BridgeMode = BridgeMode.NONE,
     /** Eigene Bridge-Zeilen (eine pro Zeile), z. B. von bridges.torproject.org. */
     val customBridges: String = "",
@@ -69,6 +71,7 @@ class SettingsRepository @Inject constructor(
                 downloadTreeUri = p[Keys.DOWNLOAD_TREE],
                 networkTier = p[Keys.NETWORK_TIER]?.let { runCatching { NetworkTier.valueOf(it) }.getOrNull() } ?: NetworkTier.DOH,
                 autoFallback = p[Keys.AUTO_FALLBACK] ?: true,
+                blockerEnabled = p[Keys.BLOCKER_ENABLED] ?: true,
                 bridgeMode = p[Keys.BRIDGE_MODE]?.let { runCatching { BridgeMode.valueOf(it) }.getOrNull() } ?: BridgeMode.NONE,
                 customBridges = p[Keys.CUSTOM_BRIDGES].orEmpty(),
                 wgActiveProfile = p[Keys.WG_PROFILE],
@@ -100,6 +103,7 @@ class SettingsRepository @Inject constructor(
     suspend fun setNetworkTier(tier: NetworkTier) = dataStore.edit { it[Keys.NETWORK_TIER] = tier.name }
 
     suspend fun setAutoFallback(enabled: Boolean) = dataStore.edit { it[Keys.AUTO_FALLBACK] = enabled }
+    suspend fun setBlockerEnabled(enabled: Boolean) = dataStore.edit { it[Keys.BLOCKER_ENABLED] = enabled }
 
     suspend fun setBridges(mode: BridgeMode, custom: String) = dataStore.edit {
         it[Keys.BRIDGE_MODE] = mode.name
@@ -125,6 +129,7 @@ class SettingsRepository @Inject constructor(
         val WG_PROFILE = stringPreferencesKey("wg_profile")
         val NETWORK_TIER = stringPreferencesKey("network_tier")
         val AUTO_FALLBACK = booleanPreferencesKey("auto_fallback")
+        val BLOCKER_ENABLED = booleanPreferencesKey("blocker_enabled")
         val BRIDGE_MODE = stringPreferencesKey("bridge_mode")
         val CUSTOM_BRIDGES = stringPreferencesKey("custom_bridges")
         val MOAT_JSON = stringPreferencesKey("moat_json")
