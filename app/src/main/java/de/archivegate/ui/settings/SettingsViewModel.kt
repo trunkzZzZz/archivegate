@@ -8,6 +8,7 @@ import de.archivegate.browser.TabManager
 import de.archivegate.core.net.DohResolver
 import de.archivegate.core.settings.SettingsInput
 import de.archivegate.data.settings.AppSettings
+import de.archivegate.data.settings.Appearance
 import de.archivegate.data.settings.SettingsRepository
 import de.archivegate.net.NetworkController
 import de.archivegate.net.NetworkState
@@ -56,6 +57,10 @@ class SettingsViewModel @Inject constructor(
             viewModelScope.launch { settings.setOnionSeed(r.value) }
             null
         }
+    }
+
+    fun setAppearance(appearance: Appearance) {
+        viewModelScope.launch { settings.setAppearance(appearance) }
     }
 
     fun setPrivateMode(enabled: Boolean) {

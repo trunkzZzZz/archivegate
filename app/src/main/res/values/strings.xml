@@ -12,7 +12,7 @@
     <string name="domains_preferred">Bevorzugt</string>
     <string name="domains_sources">Quellen: %1$s</string>
     <string name="domains_no_sources">keine aktuelle Quelle</string>
-    <string name="domains_latency">%1$d ms</string>
+    <string name="domains_latency">%1$d ms</string>
     <string name="domains_dns_block_bypassed">DNS-Sperre des Providers erkannt – per DoH umgangen</string>
     <string name="domains_fraud_by">Gemeldet von der offiziellen Spiegelliste auf %1$s</string>
     <string name="domains_carried">Letzter Stand übernommen (Quelle diesmal nicht erreichbar): %1$s</string>
@@ -83,6 +83,10 @@
     <string name="settings_clear_confirm">Löschen</string>
     <string name="settings_clear_done">Daten gelöscht</string>
     <string name="settings_clear_failed">Löschen fehlgeschlagen</string>
+    <string name="settings_section_appearance">Darstellung</string>
+    <string name="settings_appearance_system">Wie System</string>
+    <string name="settings_appearance_light">Hell</string>
+    <string name="settings_appearance_dark">Dunkel</string>
     <string name="settings_section_blocker">Werbeblocker</string>
     <string name="settings_blocker_desc">uBlock Origin mit EasyList, EasyPrivacy, EasyList Germany, Peter Lowe\'s und eigenen Regeln</string>
     <string name="settings_blocker_lists_desc">Listen wählen, jetzt aktualisieren, Ausnahmen verwalten</string>

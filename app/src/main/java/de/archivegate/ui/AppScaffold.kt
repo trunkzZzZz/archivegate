@@ -18,6 +18,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
@@ -166,7 +167,8 @@ fun AppScaffold(
                         selected = current == dest.route,
                         onClick = { navigate(dest) },
                         icon = { Icon(dest.icon, null) },
-                        label = { Text(stringResource(dest.label), maxLines = 1, softWrap = false) },
+                        // labelSmall: fünf Einträge, "Lesezeichen" muss in eine Zeile passen.
+                        label = { Text(stringResource(dest.label), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall) },
                     )
                 }
             }

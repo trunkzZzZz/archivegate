@@ -46,6 +46,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import de.archivegate.R
 import de.archivegate.core.net.DohResolver
 import de.archivegate.data.settings.AppSettings
+import de.archivegate.data.settings.Appearance
 import de.archivegate.ui.network.NetworkPanel
 import de.archivegate.ui.theme.LocalStatusColors
 
@@ -101,6 +102,10 @@ fun SettingsScreen(
             subtitle = stringResource(R.string.settings_clear_desc),
             onClick = { showClear = true },
         )
+
+        // --- Darstellung ---
+        Section(R.string.settings_section_appearance)
+        AppearanceChips(s.appearance, viewModel::setAppearance)
 
         // --- Werbeblocker ---
         Section(R.string.settings_section_blocker)
@@ -184,6 +189,20 @@ private fun DohSettings(s: AppSettings, viewModel: SettingsViewModel) {
             modifier = Modifier.fillMaxWidth(),
         )
         TextButton(onClick = { error = viewModel.saveCustomDoh(custom) }) { Text(stringResource(R.string.save)) }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AppearanceChips(current: Appearance, onSelect: (Appearance) -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        listOf(
+            Appearance.SYSTEM to R.string.settings_appearance_system,
+            Appearance.LIGHT to R.string.settings_appearance_light,
+            Appearance.DARK to R.string.settings_appearance_dark,
+        ).forEach { (a, label) ->
+            FilterChip(selected = current == a, onClick = { onSelect(a) }, label = { Text(stringResource(label)) })
+        }
     }
 }
 

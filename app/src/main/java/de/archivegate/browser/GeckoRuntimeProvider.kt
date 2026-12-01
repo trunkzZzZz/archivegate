@@ -7,6 +7,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import de.archivegate.BuildConfig
 import de.archivegate.core.net.DohResolver
 import de.archivegate.data.settings.AppSettings
+import de.archivegate.data.settings.Appearance
 import de.archivegate.data.settings.SettingsRepository
 import de.archivegate.di.ApplicationScope
 import kotlinx.coroutines.CoroutineScope
@@ -76,6 +77,21 @@ class GeckoRuntimeProvider @Inject constructor(
                     runtime.settings.setTrustedRecursiveResolverUri(uri)
                     runtime.settings.setTrustedRecursiveResolverMode(GeckoRuntimeSettings.TRR_MODE_ONLY)
                     Log.i(TAG, "DoH-Resolver: $uri")
+                }
+        }
+        // Erscheinungsbild der App auch für Webseiten (prefers-color-scheme) und die Fehlerseite.
+        appScope.launch(Dispatchers.Main) {
+            settings.settings
+                .map { it.appearance }
+                .distinctUntilChanged()
+                .collect { appearance ->
+                    runtime.settings.setPreferredColorScheme(
+                        when (appearance) {
+                            Appearance.SYSTEM -> GeckoRuntimeSettings.COLOR_SCHEME_SYSTEM
+                            Appearance.LIGHT -> GeckoRuntimeSettings.COLOR_SCHEME_LIGHT
+                            Appearance.DARK -> GeckoRuntimeSettings.COLOR_SCHEME_DARK
+                        },
+                    )
                 }
         }
     }

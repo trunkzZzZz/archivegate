@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Dunkles Fensterthema verhindert einen weißen Blitz beim Start. -->
-    <style name="Theme.ArchiveGate" parent="android:Theme.Material.NoActionBar">
+    <!-- Fensterthema passend zum System-Modus: kein heller/dunkler Blitz beim Start. -->
+    <style name="Theme.ArchiveGate" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/window_background</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>

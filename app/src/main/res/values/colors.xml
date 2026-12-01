@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="window_background">#FF111318</color>
+    <!-- Hintergrund der CI (Traum Tagebuch / Social Recipe), sichtbar bis Compose zeichnet. -->
+    <color name="window_background">#FFFAF8F4</color>
 </resources>

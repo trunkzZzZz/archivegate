@@ -5,15 +5,16 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Seite nicht erreichbar</title>
 <style>
-  :root { color-scheme: light dark; --fg: #1b1c1f; --muted: #5f6368; --bg: #fafafa; --accent: #2b5fa8; }
-  @media (prefers-color-scheme: dark) { :root { --fg: #e3e3e6; --muted: #9aa0a6; --bg: #111318; --accent: #8ab4f8; } }
+  /* CI wie Traum Tagebuch / Social Recipe: warme Neutraltöne, Blau als Akzent. */
+  :root { color-scheme: light dark; --fg: #1c1b19; --muted: #4a4741; --bg: #faf8f4; --accent: #385ca9; --on-accent: #ffffff; }
+  @media (prefers-color-scheme: dark) { :root { --fg: #e5e2dd; --muted: #c9c5bd; --bg: #131412; --accent: #b0c6ff; --on-accent: #002d6f; } }
   body { font-family: system-ui, sans-serif; background: var(--bg); color: var(--fg); margin: 0; padding: 48px 24px; line-height: 1.5; }
   main { max-width: 34rem; margin: 0 auto; }
-  h1 { font-size: 1.35rem; margin: 0 0 .75rem; }
+  h1 { font-size: 1.35rem; font-weight: 600; letter-spacing: -0.01em; margin: 0 0 .75rem; }
   p { margin: 0 0 1rem; }
   .url { font-family: monospace; color: var(--muted); word-break: break-all; font-size: .9rem; }
   .hint { color: var(--muted); font-size: .95rem; }
-  a.button { display: inline-block; margin-top: .5rem; padding: .6rem 1.2rem; border-radius: 999px; background: var(--accent); color: var(--bg); text-decoration: none; font-weight: 600; }
+  a.button { display: inline-block; margin-top: .5rem; padding: .6rem 1.2rem; border-radius: 20px; background: var(--accent); color: var(--on-accent); text-decoration: none; font-weight: 600; }
   code { font-size: .8rem; color: var(--muted); }
 </style>
 </head>

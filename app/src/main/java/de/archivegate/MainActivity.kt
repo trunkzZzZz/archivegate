@@ -9,6 +9,12 @@ import dagger.hilt.android.AndroidEntryPoint
 import de.archivegate.browser.TabManager
 import de.archivegate.ui.AppScaffold
 import de.archivegate.ui.theme.ArchiveGateTheme
+import de.archivegate.data.settings.Appearance
+import de.archivegate.data.settings.SettingsRepository
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.channels.Channel
 import javax.inject.Inject
 
@@ -16,6 +22,7 @@ import javax.inject.Inject
 class MainActivity : ComponentActivity() {
 
     @Inject lateinit var tabs: TabManager
+    @Inject lateinit var settings: SettingsRepository
 
     private val destinations = Channel<String>(Channel.CONFLATED)
 
@@ -24,7 +31,9 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         handleIntent(intent)
         setContent {
-            ArchiveGateTheme {
+            val appearanceFlow = remember { settings.settings.map { it.appearance } }
+            val appearance by appearanceFlow.collectAsStateWithLifecycle(initialValue = Appearance.SYSTEM)
+            ArchiveGateTheme(appearance) {
                 AppScaffold(requestedDestination = destinations)
             }
         }

@@ -19,6 +19,9 @@ import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 
+/** Erscheinungsbild der App; [SYSTEM] folgt dem Dunkelmodus des Geräts. */
+enum class Appearance { SYSTEM, LIGHT, DARK }
+
 data class AppSettings(
     val dohResolver: DohResolver = DohResolver.CLOUDFLARE,
     val customDohUrl: String = "",
@@ -38,6 +41,7 @@ data class AppSettings(
     val autoFallback: Boolean = true,
     /** Werbe-/Trackerblocker (uBlock Origin) aktiv. */
     val blockerEnabled: Boolean = true,
+    val appearance: Appearance = Appearance.SYSTEM,
     val bridgeMode: BridgeMode = BridgeMode.NONE,
     /** Eigene Bridge-Zeilen (eine pro Zeile), z. B. von bridges.torproject.org. */
     val customBridges: String = "",
@@ -72,6 +76,7 @@ class SettingsRepository @Inject constructor(
                 networkTier = p[Keys.NETWORK_TIER]?.let { runCatching { NetworkTier.valueOf(it) }.getOrNull() } ?: NetworkTier.DOH,
                 autoFallback = p[Keys.AUTO_FALLBACK] ?: true,
                 blockerEnabled = p[Keys.BLOCKER_ENABLED] ?: true,
+                appearance = p[Keys.APPEARANCE]?.let { runCatching { Appearance.valueOf(it) }.getOrNull() } ?: Appearance.SYSTEM,
                 bridgeMode = p[Keys.BRIDGE_MODE]?.let { runCatching { BridgeMode.valueOf(it) }.getOrNull() } ?: BridgeMode.NONE,
                 customBridges = p[Keys.CUSTOM_BRIDGES].orEmpty(),
                 wgActiveProfile = p[Keys.WG_PROFILE],
@@ -104,6 +109,7 @@ class SettingsRepository @Inject constructor(
 
     suspend fun setAutoFallback(enabled: Boolean) = dataStore.edit { it[Keys.AUTO_FALLBACK] = enabled }
     suspend fun setBlockerEnabled(enabled: Boolean) = dataStore.edit { it[Keys.BLOCKER_ENABLED] = enabled }
+    suspend fun setAppearance(appearance: Appearance) = dataStore.edit { it[Keys.APPEARANCE] = appearance.name }
 
     suspend fun setBridges(mode: BridgeMode, custom: String) = dataStore.edit {
         it[Keys.BRIDGE_MODE] = mode.name
@@ -130,6 +136,7 @@ class SettingsRepository @Inject constructor(
         val NETWORK_TIER = stringPreferencesKey("network_tier")
         val AUTO_FALLBACK = booleanPreferencesKey("auto_fallback")
         val BLOCKER_ENABLED = booleanPreferencesKey("blocker_enabled")
+        val APPEARANCE = stringPreferencesKey("appearance")
         val BRIDGE_MODE = stringPreferencesKey("bridge_mode")
         val CUSTOM_BRIDGES = stringPreferencesKey("custom_bridges")
         val MOAT_JSON = stringPreferencesKey("moat_json")
