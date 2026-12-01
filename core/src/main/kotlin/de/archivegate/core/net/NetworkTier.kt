@@ -67,11 +67,12 @@ object TierFallbackPolicy {
     private fun looksLikeBlock(current: NetworkTier, failure: FailureKind, assessment: BlockAssessment?): Boolean = when (failure) {
         FailureKind.BLOCK_PAGE, FailureKind.PROXY -> true
         FailureKind.DNS_NOT_FOUND -> true
-        // Ein Timeout bei DoH ohne weitere Indizien zählt laut Vorgabe als Sperrverdacht.
-        // Liegt eine Bewertung vor, die eine normale Antwort belegt, wird nicht gewechselt.
+        // Bei DoH nur mit Beleg: Ein langsamer oder kurz gestörter Server (Timeout, Reset, Ablehnung)
+        // ist meist keine Sperre. Ein Wechsel zu Tor brächte dann nur DDoS-Guard-Captchas
+        // (Gerätetest). Auf Tor/WireGuard bleibt jeder Verbindungsfehler ein Ausfallsignal.
         FailureKind.TIMEOUT, FailureKind.CONNECTION_RESET, FailureKind.CONNECTION_REFUSED ->
-            assessment == null || assessment.blocksActivePath || assessment.dnsBlock != null ||
-                current != NetworkTier.DOH
+            current != NetworkTier.DOH ||
+                (assessment != null && (assessment.blocksActivePath || assessment.dnsBlock != null))
         else -> false
     }
 

@@ -49,6 +49,26 @@ browser.webRequest.onBeforeRequest.addListener(
   ["blocking"]
 );
 
+// Website, in deren Kontext eine Anfrage geschieht (oberstes Dokument), als grobe eTLD+1.
+// Ungenauigkeiten (z. B. co.uk) bewirken höchstens eine feinere Trennung, nie eine Vermischung
+// verschiedener Websites über denselben Schlüssel.
+function firstPartySite(details) {
+  let top = details.url;
+  if (details.type !== "main_frame") {
+    const ancestors = details.frameAncestors;
+    top = (ancestors && ancestors.length) ? ancestors[ancestors.length - 1].url
+      : (details.documentUrl || details.originUrl || details.url);
+  }
+  try {
+    const host = new URL(top).hostname;
+    if (!host) return "intern";
+    const labels = host.split(".");
+    return labels.length <= 2 ? host : labels.slice(-2).join(".");
+  } catch (e) {
+    return "intern";
+  }
+}
+
 // Port 9 auf localhost: Ports < 1024 kann keine normale App öffnen -> Verbindung scheitert sicher.
 const DEAD_PROXY = [{ type: "socks", host: "127.0.0.1", port: 9, proxyDNS: true }];
 
@@ -62,7 +82,13 @@ browser.proxy.onRequest.addListener(
       return DEAD_PROXY;
     }
     if (route.type === "socks") {
-      return [{ type: "socks", host: route.host, port: route.port, proxyDNS: true, failoverTimeout: 5 }];
+      // Pro Website ein eigener Tor-Circuit (wie Tor Browser): Tor trennt nach SOCKS-Zugangsdaten
+      // (IsolateSOCKSAuth). Zusammen mit längerer Circuit-Lebensdauer bleibt die Ausgangs-IP je
+      // Website stabil (weniger DDoS-Guard-Prüfungen), ohne Websites über eine IP zu verknüpfen.
+      return [{
+        type: "socks", host: route.host, port: route.port, proxyDNS: true, failoverTimeout: 5,
+        username: firstPartySite(details), password: "archivegate",
+      }];
     }
     return { type: "direct" };
   },

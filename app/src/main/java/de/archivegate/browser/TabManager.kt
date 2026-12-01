@@ -9,8 +9,10 @@ import de.archivegate.core.browser.NavigationGuard
 import de.archivegate.core.net.FailureKind
 import de.archivegate.core.net.FallbackDecision
 import de.archivegate.core.net.NetworkTier
+import de.archivegate.core.model.Trust
 import de.archivegate.net.NetStatus
 import de.archivegate.net.NetworkController
+import de.archivegate.data.db.DomainDao
 import de.archivegate.data.db.HistoryDao
 import de.archivegate.data.db.HistoryEntity
 import de.archivegate.data.settings.SettingsRepository
@@ -56,8 +58,17 @@ class TabManager @Inject constructor(
     private val historyDao: HistoryDao,
     private val network: NetworkController,
     private val blockSignatures: BlockSignatures,
+    domainDao: DomainDao,
     @ApplicationScope private val scope: CoroutineScope,
 ) {
+    /** Bekannte Archiv-Domains (ohne Betrugsdomains) – entscheidet über den Archiv-Cookie-Speicher. */
+    private val archiveHosts: StateFlow<Set<String>> = domainDao.observeAll()
+        .map { all -> all.filter { it.trust != Trust.FRAUDULENT }.map { it.host }.toSet() }
+        .stateIn(scope, SharingStarted.Eagerly, emptySet())
+
+    private val rememberArchiveCheck: StateFlow<Boolean> = settings.settings.map { it.rememberArchiveCheck }
+        .stateIn(scope, SharingStarted.Eagerly, true)
+
     private val _tabs = MutableStateFlow<List<BrowserTab>>(emptyList())
     val tabs: StateFlow<List<BrowserTab>> = _tabs.asStateFlow()
 
@@ -81,9 +92,14 @@ class TabManager @Inject constructor(
     suspend fun prepare() = prepareLock.withLock {
         if (prepared) return@withLock
         val runtime = runtimeProvider.get()
-        if (settings.settings.first().privateMode) {
-            // Reste aus einer abgebrochenen Sitzung (z. B. Prozess-Tod) entfernen.
+        val s = settings.settings.first()
+        if (s.storageLayout < STORAGE_LAYOUT) {
+            // Einmalig nach dem Update: Daten aus der Zeit vor den getrennten Speichern entfernen.
             runtime.storageController.clearData(StorageController.ClearFlags.ALL)
+            settings.setStorageLayout(STORAGE_LAYOUT)
+        } else if (s.privateMode) {
+            // Reste aus einer abgebrochenen Sitzung (z. B. Prozess-Tod) entfernen.
+            clearPrivateLeftovers(s.rememberArchiveCheck)
         }
         gate.install() // Die Route setzt ausschließlich der NetworkController.
         blocker.newTabHandler = ::extensionTab
@@ -144,10 +160,66 @@ class TabManager @Inject constructor(
         prepare()
         val private = settings.settings.first().privateMode
         val id = nextId++
-        val session = createSession(id, private).also { it.open(runtimeProvider.get()) }
-        val tab = addTab(BrowserTab(id, session, private), select)
+        val kind = kindFor(url, private)
+        val session = createSession(id, kind).also { it.open(runtimeProvider.get()) }
+        val tab = addTab(BrowserTab(id, session, private, kind), select)
         url?.let(session::loadUri)
         return tab
+    }
+
+    /**
+     * Passende Session-Art für eine Adresse: Archiv-Domains bekommen im privaten Modus (falls
+     * "Prüfung merken" an ist) einen eigenen dauerhaften Speicher, alles andere bleibt privat.
+     */
+    private fun kindFor(url: String?, private: Boolean): SessionKind = when {
+        !private -> SessionKind.WEB
+        rememberArchiveCheck.value && url != null && isArchiveUrl(url) -> SessionKind.ARCHIVE
+        else -> SessionKind.PRIVATE
+    }
+
+    private fun isArchiveUrl(url: String): Boolean {
+        val host = runCatching { Uri.parse(url).host?.lowercase() }.getOrNull() ?: return false
+        return archiveHosts.value.any { host == it || host.endsWith(".$it") }
+    }
+
+    /**
+     * Tab wechselt zwischen Archiv- und anderer Seite: neue Session der passenden Art, dort laden.
+     * Der Zurück-Verlauf beginnt dabei neu (Sessions teilen keinen Verlauf).
+     */
+    @MainThread
+    private fun switchSession(tabId: Long, kind: SessionKind, uri: String) {
+        val t = tab(tabId) ?: return
+        val old = t.session.value
+        val fresh = createSession(tabId, kind).also { it.open(runtimeProvider.get()) }
+        t.kind = kind
+        t.replaceSession(fresh)
+        if (_activeId.value == tabId) {
+            fresh.setActive(true)
+            runtimeProvider.get().webExtensionController.setTabActive(fresh, true)
+        }
+        fresh.loadUri(uri)
+        old.close()
+        Log.i(TAG, "Tab $tabId: Speicher gewechselt zu $kind")
+    }
+
+    /**
+     * Daten des privaten Modus entfernen. Mit "Prüfung merken" bleibt der Archiv-Speicher
+     * (bestandene DDoS-Guard-Prüfung) erhalten; private Sessions liegen ohnehin nur im Speicher.
+     */
+    private fun clearPrivateLeftovers(keepArchive: Boolean) {
+        val storage = runtimeProvider.get().storageController
+        if (keepArchive) {
+            storage.clearDataForSessionContext(CONTEXT_WEB)
+            storage.clearData(StorageController.ClearFlags.ALL_CACHES)
+        } else {
+            storage.clearData(StorageController.ClearFlags.ALL)
+        }
+    }
+
+    /** "Prüfung merken" ausgeschaltet: gespeicherte Archiv-Cookies sofort verwerfen. */
+    @MainThread
+    fun forgetArchiveCheck() {
+        if (prepared) runtimeProvider.get().storageController.clearDataForSessionContext(CONTEXT_ARCHIVE)
     }
 
     /**
@@ -158,9 +230,10 @@ class TabManager @Inject constructor(
     private fun extensionTab(url: String?): GeckoSession {
         val private = privateMode.value
         val id = nextId++
-        val session = createSession(id, private)
+        val kind = kindFor(url, private)
+        val session = createSession(id, kind)
         if (url != null) session.open(runtimeProvider.get())
-        addTab(BrowserTab(id, session, private), select = true)
+        addTab(BrowserTab(id, session, private, kind), select = true)
         url?.let(session::loadUri)
         return session
     }
@@ -197,9 +270,7 @@ class TabManager @Inject constructor(
         _tabs.value.forEach { prompts.dismissFor(it.id); it.session.value.close() }
         _tabs.value = emptyList()
         _activeId.value = null
-        if (clearData && prepared) {
-            runtimeProvider.get().storageController.clearData(StorageController.ClearFlags.ALL)
-        }
+        if (clearData && prepared) clearPrivateLeftovers(rememberArchiveCheck.value)
     }
 
     /**
@@ -233,14 +304,17 @@ class TabManager @Inject constructor(
         return tab
     }
 
-    private fun createSession(tabId: Long, private: Boolean): GeckoSession {
-        val session = GeckoSession(
-            GeckoSessionSettings.Builder()
-                .usePrivateMode(private)
-                .useTrackingProtection(true)
-                .suspendMediaWhenInactive(true)
-                .build(),
-        )
+    private fun createSession(tabId: Long, kind: SessionKind): GeckoSession {
+        val builder = GeckoSessionSettings.Builder()
+            .usePrivateMode(kind == SessionKind.PRIVATE)
+            .useTrackingProtection(true)
+            .suspendMediaWhenInactive(true)
+        when (kind) {
+            SessionKind.ARCHIVE -> builder.contextId(CONTEXT_ARCHIVE)
+            SessionKind.WEB -> builder.contextId(CONTEXT_WEB)
+            SessionKind.PRIVATE -> Unit
+        }
+        val session = GeckoSession(builder.build())
         session.navigationDelegate = navigationDelegate(tabId)
         session.progressDelegate = progressDelegate(tabId)
         session.contentDelegate = contentDelegate(tabId)
@@ -309,6 +383,19 @@ class TabManager @Inject constructor(
                 blocks.report(BlockedNavigation(request.uri, guard.targetHost, BlockedNavigation.Kind.REDIRECT))
                 return GeckoResult.fromValue(AllowOrDeny.DENY)
             }
+            // Wechsel zwischen Archiv- und anderer Seite: in einer Session der passenden Art laden,
+            // damit Archiv-Cookies (bestandene Prüfung) dauerhaft und getrennt bleiben.
+            val t = tab(tabId)
+            if (t != null && request.target == GeckoSession.NavigationDelegate.TARGET_WINDOW_CURRENT &&
+                (request.uri.startsWith("http://") || request.uri.startsWith("https://"))
+            ) {
+                val wanted = kindFor(request.uri, t.isPrivate)
+                if (wanted != t.kind) {
+                    // Nach dem Delegate-Aufruf wechseln – nicht die Session schließen, die gerade fragt.
+                    scope.launch(Dispatchers.Main) { switchSession(tabId, wanted, request.uri) }
+                    return GeckoResult.fromValue(AllowOrDeny.DENY)
+                }
+            }
             return GeckoResult.fromValue(AllowOrDeny.ALLOW)
         }
 
@@ -318,8 +405,9 @@ class TabManager @Inject constructor(
             val parent = tab(tabId)
             val private = parent?.isPrivate ?: true
             val id = nextId++
-            val newSession = createSession(id, private)
-            addTab(BrowserTab(id, newSession, private), select = true)
+            val kind = kindFor(uri, private)
+            val newSession = createSession(id, kind)
+            addTab(BrowserTab(id, newSession, private, kind), select = true)
             return GeckoResult.fromValue(newSession)
         }
 
@@ -386,7 +474,7 @@ class TabManager @Inject constructor(
     private fun recover(tabId: Long) {
         val t = tab(tabId) ?: return
         Log.w(TAG, "Content-Prozess für Tab $tabId verloren – stelle wieder her")
-        val fresh = createSession(tabId, t.isPrivate).also { it.open(runtimeProvider.get()) }
+        val fresh = createSession(tabId, t.kind).also { it.open(runtimeProvider.get()) }
         t.replaceSession(fresh)
         t.state.value.url.takeIf { it.startsWith("http") }?.let(fresh::loadUri)
     }
@@ -394,6 +482,12 @@ class TabManager @Inject constructor(
     companion object {
         private const val TAG = "Tabs"
         private const val ROUTE_TIMEOUT_MS = 5_000L
+        /** Cookie-Speicher für Archiv-Domains (bestandene DDoS-Guard-Prüfung). */
+        const val CONTEXT_ARCHIVE = "archive"
+        /** Dauerhafter Speicher bei ausgeschaltetem privatem Modus. */
+        const val CONTEXT_WEB = "web"
+        /** Aktuelle Speicher-Aufteilung; höher = einmalige Bereinigung alter Daten beim Start. */
+        private const val STORAGE_LAYOUT = 1
         private const val ERROR_PAGE_PREFIX = "resource://android/assets/error/"
     }
 }

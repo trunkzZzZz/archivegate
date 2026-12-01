@@ -97,6 +97,12 @@ fun SettingsScreen(
             checked = s.privateMode,
             onChange = viewModel::setPrivateMode,
         )
+        SwitchRow(
+            title = stringResource(R.string.settings_remember_check_title),
+            subtitle = stringResource(R.string.settings_remember_check_desc),
+            checked = s.rememberArchiveCheck,
+            onChange = viewModel::setRememberArchiveCheck,
+        )
         LinkRow(
             title = stringResource(R.string.settings_clear_title),
             subtitle = stringResource(R.string.settings_clear_desc),

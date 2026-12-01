@@ -50,12 +50,18 @@ object MoatBridges {
  */
 object TorrcBuilder {
 
+    const val MAX_CIRCUIT_DIRTINESS_S = 3600
+
     fun build(bridges: List<BridgeLine>, transportPorts: Map<String, Int>): String = buildString {
         appendLine("ClientOnly 1")
         appendLine("AvoidDiskWrites 1")
         appendLine("SafeSocks 0")
         // Remote-DNS über SOCKS ist Pflicht (Gecko: proxyDNS=true, OkHttp: unaufgelöste Adressen).
         appendLine("ClientRejectInternalAddresses 1")
+        // Circuit (und damit Ausgangs-IP) bis zu 60 statt 10 Minuten behalten: DDoS-Guard bindet seine
+        // Prüfung an die IP, jeder Wechsel brachte ein neues Captcha. Websites bleiben trotzdem
+        // voneinander getrennt – die Gate-Erweiterung isoliert per SOCKS-Benutzername (IsolateSOCKSAuth).
+        appendLine("MaxCircuitDirtiness $MAX_CIRCUIT_DIRTINESS_S")
         bridgeConf(bridges, transportPorts).filter { it != "UseBridges 0" }.forEach(::appendLine)
     }
 

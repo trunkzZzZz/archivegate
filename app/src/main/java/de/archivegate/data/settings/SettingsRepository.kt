@@ -42,6 +42,13 @@ data class AppSettings(
     /** Werbe-/Trackerblocker (uBlock Origin) aktiv. */
     val blockerEnabled: Boolean = true,
     val appearance: Appearance = Appearance.SYSTEM,
+    /**
+     * Bestandene DDoS-Guard-Prüfung der Archiv-Domains merken: Archiv-Domains laufen in einem
+     * eigenen, dauerhaften Cookie-Speicher; alles andere bleibt privat.
+     */
+    val rememberArchiveCheck: Boolean = true,
+    /** Version der Speicher-Aufteilung (Kontexte); für eine einmalige Bereinigung nach Updates. */
+    val storageLayout: Int = 0,
     val bridgeMode: BridgeMode = BridgeMode.NONE,
     /** Eigene Bridge-Zeilen (eine pro Zeile), z. B. von bridges.torproject.org. */
     val customBridges: String = "",
@@ -77,6 +84,8 @@ class SettingsRepository @Inject constructor(
                 autoFallback = p[Keys.AUTO_FALLBACK] ?: true,
                 blockerEnabled = p[Keys.BLOCKER_ENABLED] ?: true,
                 appearance = p[Keys.APPEARANCE]?.let { runCatching { Appearance.valueOf(it) }.getOrNull() } ?: Appearance.SYSTEM,
+                rememberArchiveCheck = p[Keys.REMEMBER_ARCHIVE] ?: true,
+                storageLayout = p[Keys.STORAGE_LAYOUT] ?: 0,
                 bridgeMode = p[Keys.BRIDGE_MODE]?.let { runCatching { BridgeMode.valueOf(it) }.getOrNull() } ?: BridgeMode.NONE,
                 customBridges = p[Keys.CUSTOM_BRIDGES].orEmpty(),
                 wgActiveProfile = p[Keys.WG_PROFILE],
@@ -110,6 +119,8 @@ class SettingsRepository @Inject constructor(
     suspend fun setAutoFallback(enabled: Boolean) = dataStore.edit { it[Keys.AUTO_FALLBACK] = enabled }
     suspend fun setBlockerEnabled(enabled: Boolean) = dataStore.edit { it[Keys.BLOCKER_ENABLED] = enabled }
     suspend fun setAppearance(appearance: Appearance) = dataStore.edit { it[Keys.APPEARANCE] = appearance.name }
+    suspend fun setRememberArchiveCheck(enabled: Boolean) = dataStore.edit { it[Keys.REMEMBER_ARCHIVE] = enabled }
+    suspend fun setStorageLayout(version: Int) = dataStore.edit { it[Keys.STORAGE_LAYOUT] = version }
 
     suspend fun setBridges(mode: BridgeMode, custom: String) = dataStore.edit {
         it[Keys.BRIDGE_MODE] = mode.name
@@ -137,6 +148,8 @@ class SettingsRepository @Inject constructor(
         val AUTO_FALLBACK = booleanPreferencesKey("auto_fallback")
         val BLOCKER_ENABLED = booleanPreferencesKey("blocker_enabled")
         val APPEARANCE = stringPreferencesKey("appearance")
+        val REMEMBER_ARCHIVE = booleanPreferencesKey("remember_archive_check")
+        val STORAGE_LAYOUT = intPreferencesKey("storage_layout")
         val BRIDGE_MODE = stringPreferencesKey("bridge_mode")
         val CUSTOM_BRIDGES = stringPreferencesKey("custom_bridges")
         val MOAT_JSON = stringPreferencesKey("moat_json")

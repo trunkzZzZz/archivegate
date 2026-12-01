@@ -16,6 +16,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CleaningServices
 import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -64,6 +66,7 @@ class DownloadsViewModel @Inject constructor(
     fun remove(id: String) = controller.remove(id)
     fun clearFinished() = controller.clearFinished()
     fun openIntent(d: DownloadEntity): Intent? = controller.openIntent(d)
+    fun shareIntent(d: DownloadEntity): Intent? = controller.shareIntent(d)
 
     /** Neuer Standardordner (über "Ordner ändern"). */
     fun changeFolder(tree: Uri) {
@@ -122,6 +125,14 @@ fun DownloadsScreen(
                                 onMessage(noApp)
                             }
                         },
+                        onShare = {
+                            val intent = viewModel.shareIntent(d) ?: return@DownloadCard
+                            try {
+                                context.startActivity(intent)
+                            } catch (e: ActivityNotFoundException) {
+                                onMessage(noApp)
+                            }
+                        },
                         onCancel = { viewModel.cancel(d.id) },
                         onRemove = { viewModel.remove(d.id) },
                     )
@@ -132,7 +143,13 @@ fun DownloadsScreen(
 }
 
 @Composable
-private fun DownloadCard(d: DownloadEntity, onOpen: () -> Unit, onCancel: () -> Unit, onRemove: () -> Unit) {
+private fun DownloadCard(
+    d: DownloadEntity,
+    onOpen: () -> Unit,
+    onShare: () -> Unit,
+    onCancel: () -> Unit,
+    onRemove: () -> Unit,
+) {
     val colors = LocalStatusColors.current
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
@@ -167,7 +184,8 @@ private fun DownloadCard(d: DownloadEntity, onOpen: () -> Unit, onCancel: () -> 
                     DownloadState.RUNNING, DownloadState.AWAITING_LOCATION ->
                         TextButton(onClick = onCancel) { Text(stringResource(R.string.downloads_cancel)) }
                     DownloadState.COMPLETED -> {
-                        TextButton(onClick = onRemove) { Text(stringResource(R.string.downloads_remove)) }
+                        IconButton(onClick = onRemove) { Icon(Icons.Outlined.Delete, stringResource(R.string.downloads_remove)) }
+                        IconButton(onClick = onShare) { Icon(Icons.Default.Share, stringResource(R.string.downloads_share)) }
                         TextButton(onClick = onOpen) { Text(stringResource(R.string.downloads_open)) }
                     }
                     else -> TextButton(onClick = onRemove) { Text(stringResource(R.string.downloads_remove)) }

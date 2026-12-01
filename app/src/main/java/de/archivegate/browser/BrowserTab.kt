@@ -23,11 +23,30 @@ data class TabState(
     val blockedCount: String = "",
 )
 
+/**
+ * Art der GeckoSession eines Tabs. Ein Tab wechselt die Art, wenn er zwischen Archiv-Domains und
+ * anderen Seiten navigiert – so landen Archiv-Cookies nie bei anderen Seiten und umgekehrt.
+ */
+enum class SessionKind {
+    /** Privat: nur im Arbeitsspeicher. */
+    PRIVATE,
+    /** Archiv-Domains bei privatem Modus: eigener, dauerhafter Cookie-Speicher (Captcha-Prüfung merken). */
+    ARCHIVE,
+    /** Privater Modus aus: normaler, dauerhafter Speicher. */
+    WEB,
+}
+
 class BrowserTab(
     val id: Long,
     session: GeckoSession,
+    /** Privater Modus aus Nutzersicht (kein Verlauf, Daten beim Beenden löschen). */
     val isPrivate: Boolean,
+    kind: SessionKind,
 ) {
+    /** Art der aktuellen Session; ändert sich nur zusammen mit [session]. */
+    var kind: SessionKind = kind
+        internal set
+
     private val _session = MutableStateFlow(session)
     /** Kann nach einem Content-Crash ersetzt werden – die UI bindet dann neu. */
     val session: StateFlow<GeckoSession> = _session.asStateFlow()

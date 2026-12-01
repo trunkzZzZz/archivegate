@@ -75,6 +75,8 @@
     <string name="settings_section_privacy">Datenschutz</string>
     <string name="settings_private_title">Privater Modus</string>
     <string name="settings_private_desc">Kein Verlauf, Websitedaten werden beim Beenden gelöscht. Gilt für neue Tabs.</string>
+    <string name="settings_remember_check_title">Captcha-Prüfung merken</string>
+    <string name="settings_remember_check_desc">Bestätigte Archiv-Domains behalten ihre Cookies über Neustarts – weniger Captchas. Anna\'s Archive kann das Gerät dadurch wiedererkennen. Andere Seiten bleiben privat.</string>
     <string name="settings_clear_title">Daten löschen</string>
     <string name="settings_clear_desc">Cache, Cookies und Websitedaten, Verlauf</string>
     <string name="settings_clear_cache">Cache (Bilder, Seiten)</string>
@@ -130,6 +132,7 @@
     <string name="downloads_change_folder">Ordner ändern</string>
     <string name="downloads_clear_finished">Erledigte entfernen</string>
     <string name="downloads_open">Öffnen</string>
+    <string name="downloads_share">Teilen</string>
     <string name="downloads_cancel">Abbrechen</string>
     <string name="downloads_remove">Entfernen</string>
     <string name="downloads_state_waiting">wartet auf Speicherort</string>

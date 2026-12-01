@@ -1,6 +1,7 @@
 package de.archivegate.downloads
 
 import android.content.Context
+import android.content.ClipData
 import android.content.Intent
 import android.net.Uri
 import android.util.Log
@@ -148,6 +149,22 @@ class DownloadController @Inject constructor(
     fun openIntent(d: DownloadEntity): Intent? {
         val uri = d.documentUri?.let(Uri::parse) ?: return null
         return Intent(Intent.ACTION_VIEW).setDataAndType(uri, d.mimeType)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+
+    /**
+     * Teilen der Datei selbst (nicht des Links). Die Ziel-App erhält nur für diese eine Datei
+     * Lesezugriff – über ClipData, damit die Berechtigung auch durch den Auswahldialog greift.
+     */
+    fun shareIntent(d: DownloadEntity): Intent? {
+        val uri = d.documentUri?.let(Uri::parse) ?: return null
+        val send = Intent(Intent.ACTION_SEND)
+            .setType(d.mimeType.ifBlank { "application/octet-stream" })
+            .putExtra(Intent.EXTRA_STREAM, uri)
+            .putExtra(Intent.EXTRA_TITLE, d.fileName)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        send.clipData = ClipData.newRawUri(d.fileName, uri)
+        return Intent.createChooser(send, null)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
     }
 

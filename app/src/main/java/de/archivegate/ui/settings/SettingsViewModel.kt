@@ -63,6 +63,13 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { settings.setAppearance(appearance) }
     }
 
+    fun setRememberArchiveCheck(enabled: Boolean) {
+        viewModelScope.launch {
+            settings.setRememberArchiveCheck(enabled)
+            if (!enabled) tabs.forgetArchiveCheck()
+        }
+    }
+
     fun setPrivateMode(enabled: Boolean) {
         viewModelScope.launch { settings.setPrivateMode(enabled) }
     }

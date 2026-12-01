@@ -25,9 +25,17 @@ class TierFallbackPolicyTest {
     }
 
     @Test
-    fun `Timeout ohne Bewertung gilt als Sperrverdacht`() {
-        val d = TierFallbackPolicy.decide(NetworkTier.DOH, FailureKind.TIMEOUT, all)
-        assertEquals(NetworkTier.TOR, (d as FallbackDecision.SwitchTo).tier)
+    fun `Timeout, Reset und Ablehnung ohne Beleg wechseln bei DoH nicht`() {
+        for (kind in listOf(FailureKind.TIMEOUT, FailureKind.CONNECTION_RESET, FailureKind.CONNECTION_REFUSED)) {
+            val d = TierFallbackPolicy.decide(NetworkTier.DOH, kind, all)
+            assertTrue("$kind darf ohne Beleg nicht zu Tor führen", d is FallbackDecision.Stay)
+        }
+    }
+
+    @Test
+    fun `Timeout auf Tor bleibt ein Ausfallsignal`() {
+        val d = TierFallbackPolicy.decide(NetworkTier.TOR, FailureKind.TIMEOUT, all)
+        assertEquals(NetworkTier.WIREGUARD, (d as FallbackDecision.SwitchTo).tier)
     }
 
     @Test
@@ -141,6 +149,7 @@ class TorConfigTest {
         val torrc = TorrcBuilder.build(emptyList(), emptyMap())
         assertTrue(!torrc.contains("UseBridges"))
         assertTrue(torrc.contains("ClientOnly 1"))
+        assertTrue("Circuit länger halten (weniger Captchas)", torrc.contains("MaxCircuitDirtiness 3600"))
     }
 
     @Test
