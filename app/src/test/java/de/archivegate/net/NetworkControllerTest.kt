@@ -123,6 +123,23 @@ class NetworkControllerTest {
         assertTrue(c.state.value.killSwitchActive)
     }
 
+    @Test
+    fun `Profil-Import bei gewaehltem WireGuard baut den Tunnel auf`() = runTest(dispatcher) {
+        settingsFlow.value = AppSettings(networkTier = NetworkTier.WIREGUARD)
+        val c = controller()
+        assertTrue("ohne Profil: Kill-Switch", c.state.value.killSwitchActive)
+
+        coEvery { wireGuard.activeProfile() } returns "NL-1"
+        every { wireGuard.permissionIntent() } returns null
+        coEvery { wireGuard.up() } returns true
+        settingsFlow.value = settingsFlow.value.copy(wgActiveProfile = "NL-1")
+
+        coVerify { wireGuard.up() }
+        assertEquals(BrowserRoute.Direct, routes.last())
+        assertEquals(NetStatus.READY, c.state.value.status)
+        assertFalse(c.state.value.killSwitchActive)
+    }
+
     private fun domain(host: String) = DomainEntity(
         host = host, url = "https://$host/", trust = Trust.CONFIRMED, status = DomainStatus.ONLINE,
         sources = "WIKIDATA,WIKIPEDIA", sourceDetails = "", carriedSources = "", fraudReportedBy = null,

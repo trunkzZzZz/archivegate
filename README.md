@@ -249,7 +249,7 @@ eigene Website zur Verfügung, genügt auch eine öffentliche Repository-Seite.
   - Downloads, Lesezeichen, Tabs
 - **Release-Build:** mit R8, signiert.
 
-Noch nicht auf dem Gerät getestet: WireGuard (braucht ein echtes Profil).
+Auch WireGuard ist mit einem echten Profil (Proton VPN Free) getestet: Import, VPN-Erlaubnis, Split-Tunnel nur für ArchiveGate, Ausgang über den Tunnel, Abbau beim Stufenwechsel.
 
 ---
 

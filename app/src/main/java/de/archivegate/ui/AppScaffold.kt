@@ -77,6 +77,8 @@ class AppViewModel @Inject constructor(
     val locationRequest: StateFlow<String?> = downloads.locationRequest
     val networkEvents: SharedFlow<NetworkEvent> = network.events
     fun onLocationChosen(uri: Uri?) = downloads.onLocationChosen(uri)
+    val vpnPermissionRequest: StateFlow<android.content.Intent?> = network.vpnPermissionRequest
+    fun vpnPermissionShown() = network.vpnPermissionShown()
 
     /** Nach erteilter VPN-Berechtigung WireGuard erneut aktivieren. */
     fun onVpnPermission(granted: Boolean) {
@@ -118,12 +120,15 @@ fun AppScaffold(
             val text = when (event) {
                 is NetworkEvent.Switched -> context.getString(R.string.net_event_switched, event.reason, event.to.label)
                 is NetworkEvent.KillSwitch -> context.getString(R.string.net_event_killswitch, event.tier.label, event.reason)
-                is NetworkEvent.VpnPermissionNeeded -> {
-                    vpnPermission.launch(event.intent)
-                    null
-                }
             }
-            text?.let { snackbar.showSnackbar(it) }
+            snackbar.showSnackbar(text)
+        }
+    }
+    val vpnRequest by viewModel.vpnPermissionRequest.collectAsStateWithLifecycle()
+    LaunchedEffect(vpnRequest) {
+        vpnRequest?.let { intent ->
+            viewModel.vpnPermissionShown()
+            vpnPermission.launch(intent)
         }
     }
     LaunchedEffect(Unit) {

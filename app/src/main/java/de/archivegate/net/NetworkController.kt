@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -55,8 +56,6 @@ data class NetworkState(
 sealed interface NetworkEvent {
     data class Switched(val from: NetworkTier, val to: NetworkTier, val reason: String) : NetworkEvent
     data class KillSwitch(val tier: NetworkTier, val reason: String) : NetworkEvent
-    /** Android muss die VPN-Nutzung einmalig bestätigen; die UI startet den System-Dialog. */
-    data class VpnPermissionNeeded(val intent: Intent) : NetworkEvent
 }
 
 /**
@@ -81,6 +80,19 @@ class NetworkController @Inject constructor(
 
     private val _events = MutableSharedFlow<NetworkEvent>(extraBufferCapacity = 8, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     val events: SharedFlow<NetworkEvent> = _events.asSharedFlow()
+
+    private val _vpnPermission = MutableStateFlow<Intent?>(null)
+    /**
+     * Android muss die VPN-Nutzung einmalig bestätigen; die UI startet dafür den System-Dialog.
+     * Bewusst ein Zustand statt eines Ereignisses: Beim App-Start fällt die Anfrage, bevor die UI
+     * zuhört – ein Ereignis ginge verloren (Gerätetest).
+     */
+    val vpnPermissionRequest: StateFlow<Intent?> = _vpnPermission.asStateFlow()
+
+    /** Dialog wurde gestartet – Anfrage nicht erneut stellen. */
+    fun vpnPermissionShown() {
+        _vpnPermission.value = null
+    }
 
     private val switchLock = Mutex()
     /** Pro Vorfall bereits versuchte Stufen – verhindert Wechselschleifen. */
@@ -109,6 +121,17 @@ class NetworkController @Inject constructor(
                             activate(NetworkTier.TOR)
                         }
                     }
+                }
+        }
+        // WireGuard-Profil importiert/gewechselt, während WireGuard gewählt ist: Tunnel (neu) aufbauen.
+        // Sonst bliebe nach "Kein Profil eingerichtet" der Kill-Switch stehen, obwohl jetzt eins da ist.
+        scope.launch {
+            settings.settings
+                .map { it.wgActiveProfile }
+                .distinctUntilChanged()
+                .drop(1) // Startwert: aktiviert bereits der Stufen-Beobachter oben
+                .collect {
+                    if (_state.value.tier == NetworkTier.WIREGUARD) switchTo(NetworkTier.WIREGUARD)
                 }
         }
         // Tor stirbt im Betrieb -> Kill-Switch.
@@ -214,7 +237,7 @@ class NetworkController @Inject constructor(
                     wireGuard.activeProfile() == null ->
                         engageKillSwitch(NetworkTier.WIREGUARD, "Kein WireGuard-Profil eingerichtet")
                     permission != null -> {
-                        _events.tryEmit(NetworkEvent.VpnPermissionNeeded(permission))
+                        _vpnPermission.value = permission
                         engageKillSwitch(NetworkTier.WIREGUARD, "VPN-Berechtigung fehlt")
                     }
                     wireGuard.up() -> {
