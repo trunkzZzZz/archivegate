@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Debug-Build läuft als eigene App (de.archivegate.debug) neben dem Release-Build. -->
+    <string name="app_name">ArchiveGate Debug</string>
+</resources>

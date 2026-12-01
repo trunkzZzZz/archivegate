@@ -26,6 +26,33 @@ fun contactUrl(): String {
     return url
 }
 
+/**
+ * Signierdaten für Release: zuerst keystore.properties (storeFile, storePassword, keyAlias,
+ * keyPassword), sonst Umgebungsvariablen ARCHIVEGATE_KEYSTORE, ARCHIVEGATE_KEYSTORE_PASSWORD,
+ * ARCHIVEGATE_KEY_ALIAS, ARCHIVEGATE_KEY_PASSWORD. Unvollständig = null (keine Signatur).
+ */
+fun releaseSigning(): Map<String, String>? {
+    val keys = listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
+    val file = rootProject.file("keystore.properties")
+    val values: Map<String, String?> = if (file.isFile) {
+        val p = Properties().apply { file.inputStream().use { load(it) } }
+        keys.associateWith { p.getProperty(it) }
+    } else {
+        mapOf(
+            "storeFile" to System.getenv("ARCHIVEGATE_KEYSTORE"),
+            "storePassword" to System.getenv("ARCHIVEGATE_KEYSTORE_PASSWORD"),
+            "keyAlias" to System.getenv("ARCHIVEGATE_KEY_ALIAS"),
+            "keyPassword" to System.getenv("ARCHIVEGATE_KEY_PASSWORD"),
+        )
+    }
+    val missing = keys.filter { values[it].isNullOrBlank() }
+    if (missing.isNotEmpty()) {
+        if (file.isFile) throw GradleException("keystore.properties unvollständig, es fehlt: ${missing.joinToString()}")
+        return null
+    }
+    return values.mapValues { it.value!! }
+}
+
 android {
     namespace = "de.archivegate"
     compileSdk {
@@ -49,8 +76,30 @@ android {
         buildConfigField("String", "CONTACT_URL", "\"${contactUrl()}\"")
     }
 
+    signingConfigs {
+        // Release-Schlüssel aus keystore.properties (Projektwurzel, nicht eingecheckt) oder aus
+        // Umgebungsvariablen (CI). Fehlt beides, entsteht eine unsignierte Release-APK.
+        releaseSigning()?.let { s ->
+            create("release") {
+                storeFile = file(s.getValue("storeFile"))
+                storePassword = s.getValue("storePassword")
+                keyAlias = s.getValue("keyAlias")
+                keyPassword = s.getValue("keyPassword")
+                enableV1Signing = false // minSdk 26: v2/v3 genügen
+                enableV2Signing = true
+                enableV3Signing = true
+            }
+        }
+    }
+
     buildTypes {
+        debug {
+            // Eigene App neben dem Release-Build – ein Release-Test löscht nie die Debug-Daten.
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-debug"
+        }
         release {
+            signingConfigs.findByName("release")?.let { signingConfig = it }
             optimization {
                 enable = true
                 packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")

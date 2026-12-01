@@ -46,6 +46,7 @@
     <string name="refresh_ok">%1$d Domains geprüft, %2$d bestätigt</string>
     <string name="refresh_partial">%1$d Domains geprüft – Quellen nicht erreichbar: %2$s</string>
     <string name="refresh_failed">Aktualisierung fehlgeschlagen: %1$s</string>
+    <string name="domains_error_contact">Wikidata und Wikipedia haben die Prüfung abgelehnt (HTTP 403), weil die Kontakt-URL fehlt. Sie wird beim Bauen der App hinterlegt – siehe README, Abschnitt „Kontakt-URL“.</string>
 
     <!-- Navigation -->
     <string name="nav_domains">Domains</string>

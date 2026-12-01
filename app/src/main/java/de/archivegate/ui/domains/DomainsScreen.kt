@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import de.archivegate.R
+import de.archivegate.BuildConfig
 import de.archivegate.core.block.DnsBlockKind
 import de.archivegate.core.model.DomainStatus
 import de.archivegate.core.model.Trust
@@ -98,7 +99,7 @@ fun DomainsScreen(onOpenInBrowser: () -> Unit, viewModel: DomainsViewModel = hil
             modifier = Modifier.fillMaxSize().padding(padding),
         ) {
             if (state.loaded && state.usable.isEmpty() && state.fraudulent.isEmpty()) {
-                EmptyState()
+                EmptyState(state.lastError)
             } else {
                 DomainList(
                     state = state,
@@ -137,7 +138,7 @@ private fun outcomeMessage(outcome: RefreshOutcome): String = when (outcome) {
 }
 
 @Composable
-private fun EmptyState() {
+private fun EmptyState(lastError: String?) {
     // LazyColumn statt Box, damit Pull-to-Refresh auch im leeren Zustand greift.
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(32.dp)) {
         item {
@@ -146,6 +147,18 @@ private fun EmptyState() {
                 modifier = Modifier.fillMaxWidth().padding(top = 96.dp),
                 textAlign = TextAlign.Center,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (lastError != null) item {
+            // Wikimedia lehnt Anfragen ohne Kontaktangabe ab (HTTP 403) – häufigster Erstfehler.
+            val missingContact = BuildConfig.CONTACT_URL.isBlank() && "403" in lastError
+            Text(
+                if (missingContact) stringResource(R.string.domains_error_contact)
+                else stringResource(R.string.refresh_failed, lastError),
+                modifier = Modifier.fillMaxWidth().padding(top = 24.dp),
+                textAlign = TextAlign.Center,
+                color = LocalStatusColors.current.bad,
+                style = MaterialTheme.typography.bodySmall,
             )
         }
     }

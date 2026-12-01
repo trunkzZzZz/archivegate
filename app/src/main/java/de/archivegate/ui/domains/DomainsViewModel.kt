@@ -26,6 +26,8 @@ data class DomainsUiState(
     val lastRefreshAt: Long? = null,
     val isRefreshing: Boolean = false,
     val outcome: RefreshOutcome? = null,
+    /** Letzter Fehlschlag – bleibt sichtbar, bis eine Aktualisierung gelingt (Snackbar verschwindet). */
+    val lastError: String? = null,
     val loaded: Boolean = false,
 )
 
@@ -38,10 +40,11 @@ class DomainsViewModel @Inject constructor(
 
     private val refreshing = MutableStateFlow(false)
     private val outcome = MutableStateFlow<RefreshOutcome?>(null)
+    private val lastError = MutableStateFlow<String?>(null)
 
     val state: StateFlow<DomainsUiState> = combine(
-        repository.domains, settings.settings, refreshing, outcome,
-    ) { domains, s, isRefreshing, lastOutcome ->
+        repository.domains, settings.settings, refreshing, outcome, lastError,
+    ) { domains, s, isRefreshing, lastOutcome, error ->
         val (fraud, rest) = domains.partition { it.trust == Trust.FRAUDULENT }
         DomainsUiState(
             usable = rest.sortedWith(displayOrder(s.preferredHost)),
@@ -50,6 +53,7 @@ class DomainsViewModel @Inject constructor(
             lastRefreshAt = s.lastRefreshAt,
             isRefreshing = isRefreshing,
             outcome = lastOutcome,
+            lastError = error,
             loaded = true,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DomainsUiState())
@@ -64,7 +68,9 @@ class DomainsViewModel @Inject constructor(
         viewModelScope.launch {
             refreshing.value = true
             try {
-                outcome.value = repository.refresh()
+                val result = repository.refresh()
+                lastError.value = (result as? RefreshOutcome.Failure)?.reason
+                outcome.value = result
             } finally {
                 refreshing.value = false
             }
