@@ -56,15 +56,28 @@ object TorrcBuilder {
         appendLine("SafeSocks 0")
         // Remote-DNS über SOCKS ist Pflicht (Gecko: proxyDNS=true, OkHttp: unaufgelöste Adressen).
         appendLine("ClientRejectInternalAddresses 1")
+        bridgeConf(bridges, transportPorts).filter { it != "UseBridges 0" }.forEach(::appendLine)
+    }
+
+    /**
+     * Bridge-Teil der Konfiguration als `Schlüssel Wert`-Zeilen – für die torrc und für
+     * `SETCONF` zur Laufzeit (Tor lässt sich im selben Prozess nicht sicher neu starten).
+     * Ohne nutzbare Bridges: `UseBridges 0`; die alten Bridge-Zeilen setzt der Aufrufer zurück.
+     */
+    fun bridgeConf(bridges: List<BridgeLine>, transportPorts: Map<String, Int>): List<String> {
         val usable = bridges.filter { it.transport == "vanilla" || it.transport in transportPorts }
-        if (usable.isNotEmpty()) {
-            appendLine("UseBridges 1")
+        if (usable.isEmpty()) return listOf("UseBridges 0")
+        return buildList {
+            add("UseBridges 1")
             usable.map { it.transport }.distinct().filter { it != "vanilla" }.forEach { t ->
-                appendLine("ClientTransportPlugin $t socks5 127.0.0.1:${transportPorts.getValue(t)}")
+                add("ClientTransportPlugin $t socks5 127.0.0.1:${transportPorts.getValue(t)}")
             }
-            usable.forEach { appendLine("Bridge ${it.raw}") }
+            usable.forEach { add("Bridge ${it.raw}") }
         }
     }
+
+    /** Schlüssel, die beim Umkonfigurieren erst zurückgesetzt werden (Listen würden sonst angehängt). */
+    val BRIDGE_KEYS = listOf("Bridge", "ClientTransportPlugin")
 
     /** Transport-Name, wie IPtProxy ihn erwartet. */
     fun iptTransport(transport: String): String = when (transport) {

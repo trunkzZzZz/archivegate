@@ -33,6 +33,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
@@ -178,7 +179,9 @@ fun NetworkPanel(onDismiss: () -> Unit, viewModel: NetworkViewModel = hiltViewMo
     val state by viewModel.state.collectAsStateWithLifecycle()
     val s by viewModel.appSettings.collectAsStateWithLifecycle()
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    // Voll geöffnet starten: Der Inhalt ist länger als ein halbes Sheet, und der Übergang
+    // halb -> voll per Wischgeste ließ das Sheet danach keine Tipps mehr annehmen (Gerätetest).
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(
             Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(4.dp),

@@ -122,6 +122,7 @@ class TorConfigTest {
 
     @Test
     fun `torrc ohne Bridges nutzt Tor direkt`() {
+        assertEquals(listOf("UseBridges 0"), TorrcBuilder.bridgeConf(emptyList(), emptyMap()))
         val torrc = TorrcBuilder.build(emptyList(), emptyMap())
         assertTrue(!torrc.contains("UseBridges"))
         assertTrue(torrc.contains("ClientOnly 1"))

@@ -13,6 +13,7 @@ import de.archivegate.core.net.TorrcBuilder
 import de.archivegate.data.settings.SettingsRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -40,8 +41,13 @@ sealed interface TorState {
 }
 
 /**
- * Startet Tor (Guardian Project tor-android) im App-Prozess. Tor läuft, solange die
- * App den Dienst gebunden hält; der Browser nutzt den SOCKS-Port über die Gate-Erweiterung.
+ * Startet Tor (Guardian Project tor-android) im App-Prozess; der Browser nutzt den
+ * SOCKS-Port über die Gate-Erweiterung.
+ *
+ * Tor wird pro Prozess nur EINMAL gestartet: Ein Stopp mit anschließendem Neustart im selben
+ * Prozess ließ im Gerätetest die App abstürzen (Tor-Worker-Thread auf zerstörtem Mutex).
+ * Danach wird wie im Tor Browser nur umkonfiguriert – `DisableNetwork 1` zum Pausieren,
+ * `SETCONF` für neue Bridges.
  */
 @Singleton
 class TorController @Inject constructor(
@@ -66,10 +72,12 @@ class TorController @Inject constructor(
             val s = settings.settings.first()
             val bridgeLines = bridges.bridgesFor(s)
             val ports = startTransports(bridgeLines)
-            withContext(Dispatchers.IO) {
-                TorService.getTorrc(context).writeText(TorrcBuilder.build(bridgeLines, ports))
+            val svc = service?.also { reconfigure(it, bridgeLines, ports) } ?: run {
+                withContext(Dispatchers.IO) {
+                    TorService.getTorrc(context).writeText(TorrcBuilder.build(bridgeLines, ports))
+                }
+                bind()
             }
-            val svc = bind()
             val port = withTimeoutOrNull(BOOTSTRAP_TIMEOUT_MS) { awaitBootstrap(svc) }
             if (port == null) {
                 stopLocked()
@@ -122,15 +130,32 @@ class TorController @Inject constructor(
         cont.invokeOnCancellation { runCatching { context.unbindService(conn) } }
     }
 
-    /** Fragt den Bootstrap-Status ab, bis Tor vollständig verbunden ist; liefert den SOCKS-Port. */
+    /** Laufendes Tor pausiert -> neue Bridges setzen -> Netz wieder freigeben. */
+    private suspend fun reconfigure(svc: TorService, lines: List<BridgeLine>, ports: Map<String, Int>) =
+        withContext(Dispatchers.IO) {
+            val ctl = svc.torControlConnection ?: error("Tor-Steuerverbindung nicht verfügbar")
+            ctl.setConf("DisableNetwork", "1")
+            ctl.resetConf(TorrcBuilder.BRIDGE_KEYS)
+            ctl.setConf(TorrcBuilder.bridgeConf(lines, ports))
+            ctl.setConf("DisableNetwork", "0")
+        }
+
+    /**
+     * Wartet, bis Tor bereit ist, und liefert den SOCKS-Port. Bereit = Bootstrap 100 % UND ein
+     * aufgebauter Circuit. Nach einer Pause meldet der Bootstrap-Status sofort 100 % aus dem
+     * alten Lauf; Circuits dagegen schließt `DisableNetwork` – ein BUILT-Circuit ist also neu.
+     */
     private suspend fun awaitBootstrap(svc: TorService): Int = withContext(Dispatchers.IO) {
         var port = -1
         while (port <= 0) {
-            val status = runCatching { svc.torControlConnection?.getInfo("status/bootstrap-phase") }.getOrNull()
-                ?.let(BootstrapStatus::parse)
+            val ctl = svc.torControlConnection
+            val status = runCatching { ctl?.getInfo("status/bootstrap-phase") }.getOrNull()?.let(BootstrapStatus::parse)
             if (status != null) {
-                _state.value = TorState.Starting(status.progress, status.summary)
-                if (status.progress >= 100) port = svc.socksPort
+                val built = status.progress >= 100 &&
+                    runCatching { ctl?.getInfo("circuit-status") }.getOrNull().orEmpty()
+                        .lineSequence().any { " BUILT " in it && "PURPOSE=GENERAL" in it }
+                _state.value = TorState.Starting(if (built) 100 else status.progress.coerceAtMost(99), status.summary)
+                if (built) port = svc.socksPort
             }
             if (port <= 0) delay(POLL_MS)
         }
@@ -161,10 +186,15 @@ class TorController @Inject constructor(
         }
     }
 
-    private fun stopLocked() {
-        connection?.let { runCatching { context.unbindService(it) } }
-        connection = null
-        service = null
+    /** Pausiert Tor (keine Verbindungen mehr, Circuits werden geschlossen); der Dienst bleibt gebunden. */
+    private suspend fun stopLocked() {
+        service?.let { svc ->
+            // NonCancellable: auch beim Abbruch eines Starts muss Tor pausiert werden.
+            withContext(NonCancellable + Dispatchers.IO) {
+                runCatching { svc.torControlConnection?.setConf("DisableNetwork", "1") }
+                    .onFailure { Log.w(TAG, "Tor ließ sich nicht pausieren", it) }
+            }
+        }
         transports?.let { ctrl -> runningTransports.forEach { runCatching { ctrl.stop(it) } } }
         runningTransports.clear()
     }
@@ -178,8 +208,10 @@ class TorController @Inject constructor(
             Log.w(TAG, "Transport-Fehler $transport", e)
         }
 
+        // IPtProxy meldet hier das Ende einzelner Bridge-Verbindungen (z. B. nicht erreichbare
+        // Bridges aus der Liste), nicht das Ende des Transports selbst.
         override fun stopped(transport: String, e: Exception?) {
-            Log.i(TAG, "Transport beendet: $transport")
+            if (e != null) Log.d(TAG, "Bridge-Verbindung ($transport) beendet: ${e.message}")
         }
     }
 
