@@ -52,6 +52,45 @@
     <string name="nav_browser">Browser</string>
     <string name="nav_downloads">Downloads</string>
     <string name="nav_bookmarks">Lesezeichen</string>
+    <string name="nav_settings">Einstellungen</string>
+    <string name="nav_settings_short">Optionen</string>
+    <string name="save">Speichern</string>
+
+    <!-- Einstellungen -->
+    <string name="settings_section_connection">Verbindung</string>
+    <string name="settings_connection_title">Netzwerkstufe: %1$s</string>
+    <string name="settings_connection_desc">Stufe, Automatik bei Sperren, Tor-Bridges, WireGuard-Profile</string>
+    <string name="settings_section_doh">DNS-over-HTTPS</string>
+    <string name="settings_doh_desc">Anbieter, über den Adressen verschlüsselt aufgelöst werden. Gilt für Browser und App.</string>
+    <string name="settings_doh_custom_hint">Eigene DoH-Adresse (https://…)</string>
+    <string name="settings_doh_custom_active">Aktiv</string>
+    <string name="settings_doh_custom_pending">Wird erst nach dem Speichern verwendet</string>
+    <string name="settings_section_domains">Domains</string>
+    <string name="settings_refresh_title">Domain-Liste automatisch prüfen alle</string>
+    <string name="settings_refresh_hours">%1$d Std.</string>
+    <string name="settings_refresh_days">%1$d Tag(e)</string>
+    <string name="settings_onion_title">Onion-Adresse (optional)</string>
+    <string name="settings_onion_desc">Nur aus vertrauenswürdiger Quelle eintragen. Wird wie jede Domain geprüft und bei Tor als Startseite bevorzugt.</string>
+    <string name="settings_section_privacy">Datenschutz</string>
+    <string name="settings_private_title">Privater Modus</string>
+    <string name="settings_private_desc">Kein Verlauf, Websitedaten werden beim Beenden gelöscht. Gilt für neue Tabs.</string>
+    <string name="settings_clear_title">Daten löschen</string>
+    <string name="settings_clear_desc">Cache, Cookies und Websitedaten, Verlauf</string>
+    <string name="settings_clear_cache">Cache (Bilder, Seiten)</string>
+    <string name="settings_clear_site">Cookies und Websitedaten (Anmeldungen gehen verloren)</string>
+    <string name="settings_clear_history">Verlauf</string>
+    <string name="settings_clear_confirm">Löschen</string>
+    <string name="settings_clear_done">Daten gelöscht</string>
+    <string name="settings_clear_failed">Löschen fehlgeschlagen</string>
+    <string name="settings_section_blocker">Werbeblocker</string>
+    <string name="settings_blocker_desc">uBlock Origin mit EasyList, EasyPrivacy, EasyList Germany, Peter Lowe\'s und eigenen Regeln</string>
+    <string name="settings_blocker_lists_desc">Listen wählen, jetzt aktualisieren, Ausnahmen verwalten</string>
+    <string name="settings_blocker_not_ready">Werbeblocker ist noch nicht bereit – bitte gleich noch einmal versuchen</string>
+    <string name="settings_section_about">Über</string>
+    <string name="settings_about_version">ArchiveGate %1$s</string>
+    <string name="settings_about_contact_ok">Kontakt-URL für Wikimedia ist hinterlegt.</string>
+    <string name="settings_about_contact_missing">Kontakt-URL fehlt: Wikidata/Wikipedia lehnen die Domain-Prüfung ab (siehe README).</string>
+    <string name="settings_about_licenses">Enthält GeckoView (MPL 2.0), uBlock Origin (GPL-3.0), Tor (BSD), WireGuard (Apache 2.0/MIT).</string>
     <string name="domains_open">Öffnen</string>
 
     <!-- Browser -->

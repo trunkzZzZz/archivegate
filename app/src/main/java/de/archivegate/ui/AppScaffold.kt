@@ -14,6 +14,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -53,6 +54,7 @@ import de.archivegate.ui.bookmarks.BookmarksScreen
 import de.archivegate.ui.browser.BrowserScreen
 import de.archivegate.ui.domains.DomainsScreen
 import de.archivegate.ui.downloads.DownloadsScreen
+import de.archivegate.ui.settings.SettingsScreen
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -64,6 +66,7 @@ enum class Destination(val route: String, val label: Int, val icon: ImageVector)
     BROWSER("browser", R.string.nav_browser, Icons.Default.Language),
     DOWNLOADS("downloads", R.string.nav_downloads, Icons.Default.Download),
     BOOKMARKS("bookmarks", R.string.nav_bookmarks, Icons.Default.Bookmarks),
+    SETTINGS("settings", R.string.nav_settings_short, Icons.Default.Settings),
 }
 
 @HiltViewModel
@@ -158,7 +161,7 @@ fun AppScaffold(
                         selected = current == dest.route,
                         onClick = { navigate(dest) },
                         icon = { Icon(dest.icon, null) },
-                        label = { Text(stringResource(dest.label)) },
+                        label = { Text(stringResource(dest.label), maxLines = 1, softWrap = false) },
                     )
                 }
             }
@@ -184,6 +187,9 @@ fun AppScaffold(
             }
             composable(Destination.BOOKMARKS.route) {
                 BookmarksScreen(onOpened = { navigate(Destination.BROWSER) })
+            }
+            composable(Destination.SETTINGS.route) {
+                SettingsScreen(onOpenBrowser = { navigate(Destination.BROWSER) }, onMessage = showMessage)
             }
         }
     }

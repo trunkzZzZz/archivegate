@@ -202,6 +202,31 @@ class TabManager @Inject constructor(
         }
     }
 
+    /**
+     * Daten löschen (Einstellungen). Websitedaten = Cookies, Web-Speicher, Anmeldesitzungen,
+     * Berechtigungen; Daten von uBlock Origin (Listen, Ausnahmen) bleiben erhalten.
+     */
+    @MainThread
+    suspend fun clearData(cache: Boolean, siteData: Boolean, history: Boolean) {
+        var flags = 0L
+        if (cache) flags = flags or StorageController.ClearFlags.ALL_CACHES
+        if (siteData) flags = flags or StorageController.ClearFlags.SITE_DATA
+        if (flags != 0L) runtimeProvider.get().storageController.clearData(flags).await()
+        if (history) {
+            historyDao.clear()
+            // Auch den Zurück/Vor-Verlauf offener Tabs verwerfen.
+            _tabs.value.forEach { it.session.value.purgeHistory() }
+        }
+    }
+
+    /** uBO-Dashboard (Filterlisten, Ausnahmen) als Tab öffnen; startet bei Bedarf Browser und Erweiterung. */
+    suspend fun openBlockerDashboard(): Boolean {
+        prepare()
+        withTimeoutOrNull(ROUTE_TIMEOUT_MS) { blocker.ready.first { it } } ?: return false
+        blocker.openDashboard()
+        return true
+    }
+
     private fun addTab(tab: BrowserTab, select: Boolean): BrowserTab {
         _tabs.value = _tabs.value + tab
         if (select || _activeId.value == null) select(tab.id)
