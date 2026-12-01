@@ -9,8 +9,16 @@ import com.wireguard.android.backend.Tunnel
 import com.wireguard.config.Config
 import dagger.hilt.android.qualifiers.ApplicationContext
 import de.archivegate.core.net.WgConfigText
+import de.archivegate.core.net.WgHealth
+import de.archivegate.core.net.WgSample
+import de.archivegate.di.ApplicationScope
 import de.archivegate.data.settings.SettingsRepository
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -18,6 +26,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.net.InetSocketAddress
+import java.net.Socket
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -36,6 +46,7 @@ sealed interface WgState {
 class WireGuardManager @Inject constructor(
     @ApplicationContext private val context: Context,
     private val settings: SettingsRepository,
+    @ApplicationScope private val scope: CoroutineScope,
 ) {
     private val dir = File(context.filesDir, "wireguard").apply { mkdirs() }
     private val backend by lazy { GoBackend(context) }
@@ -47,6 +58,7 @@ class WireGuardManager @Inject constructor(
     val profiles: StateFlow<List<String>> = _profiles.asStateFlow()
 
     private var tunnel: AppTunnel? = null
+    private var monitor: Job? = null
 
     suspend fun activeProfile(): String? = settings.settings.first().wgActiveProfile?.takeIf { it in _profiles.value }
 
@@ -78,14 +90,27 @@ class WireGuardManager @Inject constructor(
     /** Intent für die System-Abfrage der VPN-Berechtigung, oder null wenn bereits erteilt. */
     fun permissionIntent(): Intent? = VpnService.prepare(context)
 
+    /**
+     * Baut den Tunnel auf und meldet erst Erfolg, wenn der Server per Handshake geantwortet hat.
+     * Ein Tunnel zu einem toten Server wäre sonst formal "UP", Seiten liefen ins Leere.
+     */
     suspend fun up(): Boolean = withContext(Dispatchers.IO) {
         try {
             val name = activeProfile() ?: error("Kein WireGuard-Profil ausgewählt")
             val config = parse(File(dir, "$name.conf").readText())
+            stopMonitor()
             tunnel?.let { runCatching { backend.setState(it, Tunnel.State.DOWN, null) } }
             val t = AppTunnel(name).also { tunnel = it }
+            val startedAt = System.currentTimeMillis()
             backend.setState(t, Tunnel.State.UP, config)
+            if (!awaitHandshake(t, startedAt)) {
+                runCatching { backend.setState(t, Tunnel.State.DOWN, null) }
+                tunnel = null
+                _state.value = WgState.Failed("WireGuard-Server antwortet nicht (kein Handshake in 15 s)")
+                return@withContext false
+            }
             _state.value = WgState.Up(name)
+            startMonitor(t)
             true
         } catch (e: CancellationException) {
             throw e
@@ -97,10 +122,66 @@ class WireGuardManager @Inject constructor(
     }
 
     suspend fun down() = withContext(Dispatchers.IO) {
+        stopMonitor()
         tunnel?.let { runCatching { backend.setState(it, Tunnel.State.DOWN, null) } }
         tunnel = null
         _state.value = WgState.Down
     }
+
+    /**
+     * WireGuard verhandelt erst, wenn Verkehr anliegt. Ein kurzer Verbindungsversuch zum
+     * eingestellten DoH-Anbieter (läuft durch den Tunnel, denn die App ist darin) löst den
+     * Handshake aus; danach wird die Peer-Statistik abgefragt.
+     */
+    private suspend fun awaitHandshake(t: AppTunnel, startedAt: Long): Boolean {
+        triggerTraffic()
+        val deadline = startedAt + WgHealth.INITIAL_HANDSHAKE_TIMEOUT_MS
+        while (System.currentTimeMillis() < deadline) {
+            sample(t)?.let { if (WgHealth.initialHandshakeDone(it, startedAt)) return true }
+            delay(HANDSHAKE_POLL_MS)
+        }
+        return false
+    }
+
+    private suspend fun triggerTraffic() {
+        val host = settings.settings.first().dohResolver.bootstrap.firstOrNull { '.' in it } ?: FALLBACK_PROBE_HOST
+        runCatching {
+            Socket().use { it.connect(InetSocketAddress(host, 443), PROBE_TIMEOUT_MS) }
+        } // Ergebnis egal: Es geht nur darum, dass ein Paket in den Tunnel geht.
+    }
+
+    /** Im Betrieb: sendet die App, ohne dass der Server noch verhandelt, ist er weg -> Kill-Switch. */
+    private fun startMonitor(t: AppTunnel) {
+        monitor = scope.launch(Dispatchers.IO) {
+            var previous = sample(t) ?: return@launch
+            while (isActive && tunnel === t) {
+                delay(MONITOR_INTERVAL_MS)
+                val current = sample(t) ?: continue
+                if (WgHealth.serverLost(previous, current)) {
+                    Log.w(TAG, "WireGuard-Server antwortet nicht mehr")
+                    _state.value = WgState.Failed("WireGuard-Server antwortet nicht mehr")
+                    return@launch
+                }
+                previous = current
+            }
+        }
+    }
+
+    private fun stopMonitor() {
+        monitor?.cancel()
+        monitor = null
+    }
+
+    private fun sample(t: AppTunnel): WgSample? = runCatching {
+        val stats = backend.getStatistics(t)
+        val peers = stats.peers().mapNotNull { stats.peer(it) }
+        WgSample(
+            atMillis = System.currentTimeMillis(),
+            latestHandshakeMillis = peers.maxOfOrNull { it.latestHandshakeEpochMillis() } ?: 0L,
+            rxBytes = stats.totalRx(),
+            txBytes = stats.totalTx(),
+        )
+    }.getOrNull()
 
     private fun parse(text: String): Config = Config.parse(text.byteInputStream())
 
@@ -127,5 +208,9 @@ class WireGuardManager @Inject constructor(
 
     companion object {
         private const val TAG = "WireGuard"
+        private const val HANDSHAKE_POLL_MS = 500L
+        private const val MONITOR_INTERVAL_MS = 20_000L
+        private const val PROBE_TIMEOUT_MS = 3_000
+        private const val FALLBACK_PROBE_HOST = "1.1.1.1"
     }
 }

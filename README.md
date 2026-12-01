@@ -127,7 +127,7 @@ Startseite bevorzugt.
 - Sie ist **fail-closed**: Bis die App eine Route geschickt hat, ist alles gesperrt.
 
 **Kill-Switch:**
-- **Auslöser:** Tor oder WireGuard ist nicht bereit oder fällt aus.
+- **Auslöser:** Tor oder WireGuard ist nicht bereit oder fällt aus. WireGuard gilt erst als bereit, wenn der Server per Handshake geantwortet hat (sonst nach 15 s Kill-Switch). Im Betrieb gilt der Server als weg, wenn die App sendet, aber seit über 195 s kein Handshake mehr kam (`WgHealth`).
 - **Browser:**
   - Seitenaufrufe blockiert `webRequest`.
   - Anfragen anderer Erweiterungen (z. B. uBlock-Listen-Updates) sieht `webRequest` nicht. Sie laufen
@@ -228,13 +228,13 @@ eigene Website zur Verfügung, genügt auch eine öffentliche Repository-Seite.
 
 ## Tests
 
-**Unit-Tests:** 113, über `:core` und `:app`.
+**Unit-Tests:** 119, über `:core` und `:app`.
 
 | Bereich | Tests |
 |---|---|
 | Domain-Verifizierung | `DomainConsensusTest`, `ParsersTest` (gegen echte, gespeicherte Antworten), `ProbeTests`, `DomainFinderTest`, `TrustCarryOverTest`, `DomainRepositoryTest` |
 | Sperrerkennung | `BlockDetectorTest` |
-| Netzwerk | `NetworkTierTest` (Fallback-Policy, torrc, Bridges, Laufzeit-Umkonfiguration), `WgConfigTextTest`, `NetworkControllerTest` (Kill-Switch, Stufenwechsel) |
+| Netzwerk | `NetworkTierTest` (Fallback-Policy, torrc, Bridges, Laufzeit-Umkonfiguration), `WgConfigTextTest`, `WgHealthTest`, `NetworkControllerTest` (Kill-Switch, Stufenwechsel) |
 | Browser | `BrowserInputTest`, `NavigationGuardTest`, `SettingsInputTest` |
 
 **Auf einem echten Gerät getestet** (Xiaomi, Android 16, arm64):

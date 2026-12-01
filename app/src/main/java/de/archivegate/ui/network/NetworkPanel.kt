@@ -116,10 +116,9 @@ class NetworkViewModel @Inject constructor(
         importResult.value = wireGuard.import(text, "qr")
     }
 
-    fun selectProfile(name: String) = viewModelScope.launch {
-        wireGuard.select(name)
-        if (state.value.tier == NetworkTier.WIREGUARD) network.switchTo(NetworkTier.WIREGUARD)
-    }
+    // Den Tunnel-Neuaufbau bei gewähltem WireGuard übernimmt der NetworkController (beobachtet das
+    // aktive Profil) – hier zusätzlich auszulösen, ergab im Gerätetest zwei Aufbauversuche.
+    fun selectProfile(name: String) = viewModelScope.launch { wireGuard.select(name) }
 
     fun deleteProfile(name: String) = viewModelScope.launch { wireGuard.delete(name) }
 
